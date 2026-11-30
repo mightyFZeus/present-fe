@@ -8,7 +8,7 @@ const { makeStore } = load("../src/store/store.ts");
 const { sessionEstablished, sessionCleared } = load("../src/features/auth/authSlice.ts");
 const { liveConnecting, livePreparing, liveFailed, transcriptFinished, liveReset } = load("../src/features/live/liveSlice.ts");
 const { connectLiveSession } = load("../src/features/live/liveThunks.ts");
-const { downloadTranscript } = load("../src/features/transcripts/transcriptDownload.ts");
+const { downloadTranscript, readTranscript } = load("../src/features/transcripts/transcriptDownload.ts");
 const { transcriptApi } = load("../src/features/transcripts/transcriptApi.ts");
 const { readLiveSession } = load("../src/features/live/liveValidationHelpers.ts");
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -65,6 +65,47 @@ test("authenticated transcript download saves a text file and revokes its URL", 
   assert.equal(f.calls[0].headers.get("Authorization"), "Bearer fictional-test-token");
   assert.equal(f.calls[0].url, `/v1/presentations/${ID}/transcripts/${GROUP}/download`);
   assert.equal(JSON.stringify(f.store.getState()).includes("Final speech."), false);
+});
+
+test("reading a transcript returns text without creating a download or storing it in Redux", async (t) => {
+  const text = "First passage.\n\n<em>This is spoken text.</em>";
+  const f = fixture(t, () => ({ data: new Blob([text], { type: "text/plain; charset=utf-8" }) }));
+  const dispatched = [];
+  const result = await readTranscript({ presentationId: ID, transcriptId: GROUP }, {
+    signal: new AbortController().signal,
+    dispatch: (action) => { dispatched.push(action); return f.store.dispatch(action); },
+    extra: f.store.resources,
+  });
+  assert.equal(result, text);
+  assert.equal(f.calls[0].headers.get("Authorization"), "Bearer fictional-test-token");
+  assert.equal(f.calls[0].url, `/v1/presentations/${ID}/transcripts/${GROUP}/download`);
+  assert.equal(dispatched.length, 0);
+  assert.equal(JSON.stringify(f.store.getState()).includes("First passage."), false);
+});
+
+test("a reader closed or signed out during decoding cannot show late text", async (t) => {
+  for (const cancel of ["close", "logout"]) {
+    await t.test(cancel, async (t) => {
+      let releaseText;
+      let beginText;
+      const decoding = new Promise((resolve) => { beginText = resolve; });
+      const delayedText = new Promise((resolve) => { releaseText = resolve; });
+      const blob = new Blob(["Private speech."], { type: "text/plain" });
+      blob.text = () => { beginText(); return delayedText; };
+      const f = fixture(t, () => ({ data: blob }));
+      const controller = new AbortController();
+      const operation = readTranscript({ presentationId: ID, transcriptId: GROUP }, {
+        signal: controller.signal,
+        dispatch: f.store.dispatch,
+        extra: f.store.resources,
+      });
+      await decoding;
+      if (cancel === "close") controller.abort();
+      else f.store.dispatch(sessionCleared());
+      releaseText("Private speech.");
+      await assert.rejects(operation, { status: "INVALID_RESPONSE" });
+    });
+  }
 });
 
 test("a late download after logout cannot create a file", async (t) => {

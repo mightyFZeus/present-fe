@@ -271,11 +271,13 @@ Upload completion does not navigate or start microphone capture.
 ## Session transcripts
 
 The presenter workspace lists saved transcripts beneath Recent speech. Each row
-has a date, session state, passage count, and Download transcript button. Downloads
-use authenticated requests and create temporary text files in the browser.
-The app discards late responses after logout or account changes. Leaving the
-page cancels a pending download. Transcript metadata uses the shared RTK Query API.
-Transcript text and audio do not enter its cache.
+shows the session date, state, and passage count. Select View transcript to open
+the saved text in a modal. Select Close in the top-right corner or press Escape
+to return to the session list. Select Download transcript to save a text file.
+Both actions use the same authenticated request. The reader keeps text in
+component state and clears it when it closes, the deck or account changes, or
+Presentation view starts. Closing the reader cancels its pending request.
+Transcript metadata uses the shared RTK Query API.
 
 Hold and Resume retain one transcript ID, including after a failed reconnection.
 Stop closes that transcript and clears the retained ID before the next Start.

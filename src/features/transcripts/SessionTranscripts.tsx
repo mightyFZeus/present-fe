@@ -1,17 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Download, FileText, RefreshCw } from "lucide-react";
 import { useAppSelector, useAppStore } from "@/store/hooks";
 import { useListTranscriptsInfiniteQuery, useFinishTranscriptMutation, transcriptFinishKey, type TranscriptSession } from "./transcriptApi";
 import { downloadTranscript } from "./transcriptDownload";
+import { TranscriptReader } from "./TranscriptReader";
 import "./transcripts.css";
 
 
-function TranscriptRow({ session, presentationId, pending, download }: {
+function TranscriptRow({
+  session, presentationId, pending, readerId, viewing, view, download,
+}: {
   session: TranscriptSession;
   presentationId: string;
   pending: string | null;
+  readerId: string;
+  viewing: boolean;
+  view(id: string, event: MouseEvent<HTMLButtonElement>): void;
   download(id: string): void;
 }) {
   const [finish, finishing] = useFinishTranscriptMutation({
@@ -25,6 +31,15 @@ function TranscriptRow({ session, presentationId, pending, download }: {
     <div className="transcript-row-actions">
       {finishing.error && <button className="text-button" disabled={finishing.isLoading} onClick={() => void finish({ presentationId, transcriptId: session.id })}>Retry finish</button>}
       {finishing.isLoading && <span className="supporting" role="status">Finishing session…</span>}
+      <button
+        type="button"
+        className="button secondary"
+        aria-haspopup="dialog"
+        aria-controls={viewing ? readerId : undefined}
+        onClick={(event) => view(session.id, event)}
+      >
+        View transcript
+      </button>
       <button className="button secondary" disabled={pending !== null} onClick={() => download(session.id)}><Download size={15} aria-hidden="true" />{pending === session.id ? "Downloading…" : "Download transcript"}</button>
     </div>
   </li>;
@@ -43,7 +58,10 @@ function UnlistedFinishFailure({ presentationId, transcriptId }: { presentationI
   </p>;
 }
 
-export function SessionTranscripts({ presentationId }: { presentationId: string }) {
+export function SessionTranscripts({ presentationId, presenting }: {
+  presentationId: string;
+  presenting: boolean;
+}) {
   const store = useAppStore();
   const authenticated = useAppSelector((state) => !!state.auth.accessToken);
   const generation = useAppSelector((state) => state.auth.generation);
@@ -61,6 +79,20 @@ export function SessionTranscripts({ presentationId }: { presentationId: string 
     key.startsWith(finishPrefix) && mutation?.endpointName === "finishTranscript" &&
     mutation.status === "rejected" && !sessions.some((session) => key === transcriptFinishKey(presentationId, session.id)),
   ).map(([key]) => key.slice(finishPrefix.length));
+  const readerId = useId();
+  const [viewing, setViewing] = useState<string | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  if (presenting && viewing !== null) setViewing(null);
+  const viewedSession = sessions.find((session) => session.id === viewing);
+  const closeReader = () => {
+    setViewing(null);
+    opener.current?.focus();
+    opener.current = null;
+  };
+  const view = (id: string, event: MouseEvent<HTMLButtonElement>) => {
+    opener.current = event.currentTarget;
+    setViewing(id);
+  };
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const operation = useRef<ReturnType<ReturnType<typeof downloadTranscript>> | null>(null);
@@ -92,8 +124,16 @@ export function SessionTranscripts({ presentationId }: { presentationId: string 
     {query.isLoading ? <p className="supporting" role="status">Loading transcripts…</p> : sessions.length ?
       <ul className="transcript-list">{sessions.map((session) => <TranscriptRow
         key={session.id} session={session} presentationId={presentationId}
-        pending={pending} download={(id) => void download(id)}
+        pending={pending} readerId={readerId} viewing={session.id === viewing}
+        view={view} download={(id) => void download(id)}
       />)}</ul> : !query.error && <p className="transcript-empty">Your first transcript appears after Following starts. Stop ends the session. Audio is not saved.</p>}
+    {!presenting && authenticated && viewedSession && <TranscriptReader
+      key={viewedSession.id}
+      id={readerId}
+      presentationId={presentationId}
+      transcriptId={viewedSession.id}
+      close={closeReader}
+    />}
     {unlistedFailures.map((id) => <UnlistedFinishFailure key={id} presentationId={presentationId} transcriptId={id} />)}
     {query.error && <p className="error-text" role="alert">Transcript history could not load. Use Refresh to try again.</p>}
     {error && <p className="error-text" role="alert">{error}</p>}

@@ -12,6 +12,86 @@
 .transcript-list .button { font-size: 12px; }
 @media (max-width: 560px) { .transcript-list li { align-items: start; flex-direction: column; gap: 10px; } }
 
-.transcript-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.transcript-list .transcript-row-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .transcript-row-actions .text-button { font-size: 12px; }
 .transcript-list .transcript-finish-error { color: var(--danger); max-width: 48ch; }
+
+body:has(.transcript-reader[open]) {
+  overflow: hidden;
+}
+
+.transcript-reader {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 80vw;
+  height: 80dvh;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.transcript-reader[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.transcript-reader::backdrop {
+  background: color-mix(in oklch, var(--stage) 65%, transparent);
+}
+
+.transcript-reader-header,
+.transcript-reader-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.transcript-reader-header {
+  flex-shrink: 0;
+  padding: 12px clamp(12px, 3vw, 32px);
+  border-bottom: 1px solid var(--line);
+}
+
+.transcript-reader-error {
+  flex-wrap: wrap;
+}
+
+.transcript-reader-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.transcript-reader-header .button {
+  font-size: 13px;
+}
+
+.transcript-reader-content {
+  flex: 1;
+  min-height: 0;
+  padding: 16px clamp(12px, 3vw, 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.transcript-reader-text {
+  max-width: 84ch;
+  margin: 0 auto;
+  font: inherit;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
