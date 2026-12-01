@@ -52,12 +52,12 @@ function fixture(t, handler = () => ({ data: deck })) {
   t.after(() => { store.dispatch(logout()); store.dispatch(api.util.resetApiState()); });
   return { store, calls, sockets };
 }
-function authenticate(store) {
+function authenticate(store, session = {}) {
   const a = store.getState().auth;
-  store.dispatch(sessionEstablished({ generation: a.generation, attempt: a.loginAttempt, accessToken: "test-memory-token", expiresAt: Date.now() + 3600_000, user: { id: ID, firstName: "Test", lastName: "Speaker", createdAt: deck.createdAt, updatedAt: deck.updatedAt } }));
+  store.dispatch(sessionEstablished({ generation: a.generation, attempt: a.loginAttempt, accessToken: "test-memory-token", expiresAt: Date.now() + 3600_000, user: { id: ID, firstName: "Test", lastName: "Speaker", createdAt: deck.createdAt, updatedAt: deck.updatedAt }, ...session }));
 }
-async function readyDeck(store) {
-  authenticate(store); store.dispatch(deckSelected({ id: ID, filename: deck.filename }));
+async function readyDeck(store, session) {
+  authenticate(store, session); store.dispatch(deckSelected({ id: ID, filename: deck.filename }));
   store.dispatch(snapshotChanged({ snapshot: initialSnapshot(slides), source: "control", at: 0 }));
   await store.dispatch(presentationsApi.util.upsertQueryData("getPresentation", ID, deck));
 }
@@ -364,6 +364,23 @@ test("slow first permission happens before provider connection; muted tracks ena
   assert.equal(socket.sent.filter((value) => value instanceof ArrayBuffer).length, 1); // Drop old generation buffers.
   c.controller.hold(); assert.equal(tracks.track.stopped, 1); assert.equal(c.contexts[0].closed, true); assert.equal(f.store.getState().workspace.snapshot.held, true);
 });
+test("the current capture keeps sending PCM after a renewable access token expires", async (t) => {
+  const f = fixture(t, () => ({ data: wireSession() }));
+  const expiresAt = Date.now() + 500;
+  await readyDeck(f.store, { browserSessionId: ID, expiresAt });
+  const tracks = stream();
+  const c = capture(t, f, () => Promise.resolve(tracks));
+  const socket = await finishReady(f, c.controller.start());
+  const node = c.nodes[0];
+  const revision = node.port.messages.at(-1).revision;
+
+  t.mock.method(Date, "now", () => expiresAt + 1);
+  node.port.onmessage({ data: { type: "pcm", revision, time: 1, buffer: new ArrayBuffer(640) } });
+  assert.equal(socket.sent.filter((value) => value instanceof ArrayBuffer).length, 1);
+  assert.equal(tracks.track.stopped, 0);
+  assert.equal(f.store.getState().workspace.mic.status, "listening");
+});
+
 test("Stop/logout/absolute expiry while permission is pending stop late tracks without graph/provider", async (t) => {
   for (const reason of ["stop", "logout", "expiry"]) {
     const permission = deferred(); const f = fixture(t, () => ({ data: wireSession() })); await readyDeck(f.store);

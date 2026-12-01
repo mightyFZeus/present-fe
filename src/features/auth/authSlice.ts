@@ -5,6 +5,7 @@ export interface AuthState {
   accessToken: string | null;
   user: PublicUser | null;
   expiresAt: number | null;
+  browserSessionId: string | null;
   generation: number;
   loginAttempt: number;
   isSigningIn: boolean;
@@ -18,6 +19,7 @@ const initialState: AuthState = {
   accessToken: null,
   user: null,
   expiresAt: null,
+  browserSessionId: null,
   generation: 0,
   loginAttempt: 0,
   isSigningIn: false,
@@ -69,6 +71,7 @@ const slice = createSlice({
       attempt: number;
       accessToken: string;
       expiresAt: number;
+      browserSessionId?: string | null;
       user: PublicUser;
     }>) {
       if (state.generation !== action.payload.generation ||
@@ -79,9 +82,26 @@ const slice = createSlice({
       state.accessToken = action.payload.accessToken;
       state.user = action.payload.user;
       state.expiresAt = action.payload.expiresAt;
+      state.browserSessionId = action.payload.browserSessionId ?? null;
       state.generation += 1;
       state.isSigningIn = false;
       state.error = null;
+    },
+    sessionRenewed(state, action: PayloadAction<{
+      generation: number;
+      attempt: number;
+      accessToken: string;
+      expiresAt: number;
+      browserSessionId: string | null;
+      user: PublicUser;
+    }>) {
+      const session = action.payload;
+      if (state.generation !== session.generation || state.loginAttempt !== session.attempt ||
+          state.user?.id !== session.user.id || !state.browserSessionId ||
+          state.browserSessionId !== session.browserSessionId) return;
+      state.accessToken = session.accessToken;
+      state.expiresAt = session.expiresAt;
+      state.user = session.user;
     },
     sessionCleared(state, action: PayloadAction<{ reason?: string; signedOut?: boolean; bootstrapPending?: boolean } | undefined>) {
       state.restoreStatus = action.payload?.bootstrapPending ? "idle" : "ready";
@@ -90,6 +110,7 @@ const slice = createSlice({
       state.accessToken = null;
       state.user = null;
       state.expiresAt = null;
+      state.browserSessionId = null;
       state.generation += 1;
       state.loginAttempt += 1;
       state.isSigningIn = false;
@@ -98,5 +119,5 @@ const slice = createSlice({
   },
 });
 
-export const { signInStarted, signInFailed, sessionEstablished, sessionCleared, restoreStarted, restoreFinished } = slice.actions;
+export const { signInStarted, signInFailed, sessionEstablished, sessionRenewed, sessionCleared, restoreStarted, restoreFinished } = slice.actions;
 export const authReducer = slice.reducer;

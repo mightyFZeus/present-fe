@@ -50,14 +50,16 @@ export class CaptureController {
     const state = this.store.getState();
     return this.operation === op && !op.cancelled && state.auth.generation === op.auth &&
       state.workspace.deckIntent === op.deck && !!state.auth.accessToken &&
-      !!state.auth.expiresAt && state.auth.expiresAt > Date.now() &&
+      (!!state.auth.browserSessionId || (state.auth.expiresAt ?? 0) > Date.now()) &&
       (!op.sessionId || (state.live.session?.sessionId === op.sessionId && Date.parse(state.live.session.expiresAt) > Date.now()));
   }
   private valid(op: Operation) {
     if (this.owned(op)) return true;
     this.dispose(op, false);
     const auth = this.store.getState().auth;
-    if (auth.accessToken && auth.expiresAt && auth.expiresAt <= Date.now()) this.store.dispatch(sessionCleared({ reason: "Session expired." }));
+    if (!auth.browserSessionId && auth.accessToken && (auth.expiresAt ?? 0) <= Date.now()) {
+      this.store.dispatch(sessionCleared({ reason: "Session expired." }));
+    }
     return false;
   }
   private dispose(op: Operation, abortConnection = true) {
@@ -82,7 +84,7 @@ export class CaptureController {
       !!state.auth.accessToken && (!op.sessionId || state.live.session?.sessionId === op.sessionId);
     this.dispose(op, false);
     if (!active) return;
-    if (state.auth.expiresAt && state.auth.expiresAt <= Date.now()) {
+    if (!state.auth.browserSessionId && (state.auth.expiresAt ?? 0) <= Date.now()) {
       this.store.dispatch(sessionCleared({ reason: "Session expired." }));
       return;
     }

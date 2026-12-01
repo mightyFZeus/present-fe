@@ -16,6 +16,8 @@ export class ApiRuntime {
   private getAuth?: () => AuthState;
   private controller = new AbortController();
   private timer?: ReturnType<typeof setTimeout>;
+  private renewSession?: () => Promise<boolean>;
+  private renewal?: { generation: number; attempt: number; promise: Promise<boolean> };
   private nextHandle = 0;
   private credentials = new Map<string, string>();
   private files = new Map<string, File>();
@@ -31,12 +33,28 @@ export class ApiRuntime {
     this.socketFactory = options.socketFactory ?? ((url) => new WebSocket(url));
   }
 
-  bind(getAuth: () => AuthState) { this.getAuth = getAuth; }
+  bind(getAuth: () => AuthState, renewSession: () => Promise<boolean>) {
+    this.getAuth = getAuth;
+    this.renewSession = renewSession;
+  }
   auth(): AuthState {
     if (!this.getAuth) throw new Error("API runtime is not attached to a store.");
     return this.getAuth();
   }
   isCurrent(generation: number) { return this.auth().generation === generation; }
+
+  refreshAccess(): Promise<boolean> {
+    const { generation, loginAttempt: attempt, browserSessionId } = this.auth();
+    if (!browserSessionId || !this.renewSession) return Promise.resolve(false);
+    if (this.renewal?.generation === generation && this.renewal.attempt === attempt) {
+      return this.renewal.promise;
+    }
+    const promise = this.renewSession().catch(() => false).finally(() => {
+      if (this.renewal?.promise === promise) this.renewal = undefined;
+    });
+    this.renewal = { generation, attempt, promise };
+    return promise;
+  }
 
   requestSignal(signal: AbortSignal) {
     const controller = new AbortController();
@@ -131,6 +149,7 @@ export class ApiRuntime {
     this.controller = new AbortController();
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
+    this.renewal = undefined;
     this.cancelLive();
     for (const cleanup of [...this.sessionCleanups]) cleanup();
     for (const key of this.urls.keys()) this.releaseAsset(key);

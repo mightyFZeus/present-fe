@@ -3,13 +3,14 @@ import type { AppDispatch, AppStore } from "@/store/store";
 import type { ApiThunkConfig } from "@/lib/api/thunkTypes";
 import { request } from "@/lib/api/request";
 import { invalidResponse, isRecord, unwrapData } from "@/lib/api/responseHelpers";
-import { signInStarted, signInFailed, sessionEstablished, sessionCleared, restoreStarted, restoreFinished } from "./authSlice";
+import { signInStarted, signInFailed, sessionEstablished, sessionRenewed, sessionCleared, restoreStarted, restoreFinished } from "./authSlice";
 import { orderedCookieRequest, cookieCoordinationError } from "./authSessionHelpers";
 import type { PublicUser, SignedInSession } from "./authTypes";
 
 function readSession(value: unknown): {
   accessToken: string;
   expiresAt: number;
+  browserSessionId: string | null;
   user: PublicUser;
 } | undefined {
   if (!isRecord(value) || typeof value.accessToken !== "string" ||
@@ -28,6 +29,7 @@ function readSession(value: unknown): {
     return {
       accessToken: value.accessToken,
       expiresAt,
+      browserSessionId: typeof decoded.sid === "string" && decoded.sid ? decoded.sid : null,
       user: {
         id: user.id as string,
         firstName: user.firstName as string,
@@ -38,6 +40,48 @@ function readSession(value: unknown): {
     };
   } catch { return; }
 }
+
+function requestRenewal(context: Parameters<typeof request>[1]) {
+  return request({
+    url: "/v1/users/auth/refresh",
+    method: "POST",
+    data: {},
+    authenticated: false,
+    cookieSession: true,
+  }, context);
+}
+
+export const renewSession = () => async (
+  dispatch: AppDispatch,
+  getState: AppStore["getState"],
+  extra: ApiThunkConfig["extra"],
+): Promise<boolean> => {
+  const { generation, loginAttempt: attempt, browserSessionId, user } = getState().auth;
+  if (!browserSessionId || !user) return false;
+  const current = () => extra.isCurrent(generation) && getState().auth.loginAttempt === attempt;
+  const result = await orderedCookieRequest(extra.origin, () => {
+    if (!current()) return Promise.resolve({
+      error: { status: "STALE_SESSION" as const, message: "The session changed." },
+      meta: { generation },
+    });
+    return requestRenewal({ dispatch, extra, signal: new AbortController().signal });
+  }).catch(cookieCoordinationError);
+  if (!current()) return false;
+  if (result.error) {
+    if (result.error.status === 401 || result.error.status === 403) {
+      dispatch(sessionCleared({ reason: "Session expired. Sign in again." }));
+    }
+    return false;
+  }
+  const session = readSession(unwrapData(result.data));
+  if (!session) return false;
+  if (session.user.id !== user.id || session.browserSessionId !== browserSessionId) {
+    dispatch(sessionCleared({ reason: "The browser session changed. Sign in again." }));
+    return false;
+  }
+  dispatch(sessionRenewed({ generation, attempt, ...session }));
+  return true;
+};
 
 const signInRequest = createAsyncThunk<
   SignedInSession, { credentialId: string }, ApiThunkConfig
@@ -82,12 +126,17 @@ export const restoreSession = createAsyncThunk<void, void, ApiThunkConfig>(
       context.getState().auth.loginAttempt === attempt;
     const result = await orderedCookieRequest(context.extra.origin, async () => {
       if (!current()) return { error: { status: "STALE_SESSION" as const, message: "Restoration was superseded." } };
-      return request({ url: "/v1/users/auth/session", authenticated: false, cookieSession: true }, context);
+      const restored = await request({
+        url: "/v1/users/auth/session", authenticated: false, cookieSession: true,
+      }, context);
+      return restored.error?.status === 401 && current() && !context.signal.aborted
+        ? requestRenewal(context) : restored;
     }).catch(cookieCoordinationError);
     if (!current()) return;
     if (result.error) {
       context.dispatch(restoreFinished({ generation, attempt,
-        message: result.error.status === 401 ? undefined : result.error.status === "CONFIGURATION_ERROR"
+        message: result.error.status === 401 || result.error.status === 404
+          ? undefined : result.error.status === "CONFIGURATION_ERROR"
           ? result.error.message : "Your session could not be restored. Retry or sign in with Google.",
       }));
       return;
