@@ -67,7 +67,7 @@ export function SessionTranscripts({ presentationId, presenting }: {
   const generation = useAppSelector((state) => state.auth.generation);
   const live = useAppSelector((state) => state.live);
   const mutations = useAppSelector((state) => state.api.mutations);
-  const active = live.presentationId === presentationId && ["ready", "connecting", "updating"].includes(live.status);
+  const active = live.presentationId === presentationId && ["ready", "connecting", "updating", "stopping"].includes(live.status);
   const query = useListTranscriptsInfiniteQuery(presentationId, {
     skip: !authenticated,
     pollingInterval: active ? 3000 : 0,

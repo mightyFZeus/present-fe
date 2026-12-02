@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { LiveEvent, LiveSessionMetadata, NavigationProposal } from "./liveTypes";
 
 export interface LiveState {
-  status: "idle" | "connecting" | "ready" | "updating" | "ended" | "error";
+  status: "idle" | "connecting" | "ready" | "updating" | "stopping" | "ended" | "error";
   session: LiveSessionMetadata | null;
   transcriptId: string | null;
   presentationId: string | null;
@@ -38,17 +38,23 @@ const slice = createSlice({
       Object.assign(state, initialState, { status: "connecting", session: action.payload.session, transcriptId, presentationId: action.payload.presentationId });
     },
     liveUpdating(state) { state.status = "updating"; state.acceptsAudio = false; state.proposal = null; },
+    liveStopping(state) { state.status = "stopping"; state.acceptsAudio = false; state.proposal = null; },
     liveEventReceived(state, action: PayloadAction<{ event: LiveEvent; at: number }>) {
       const { event, at } = action.payload;
+      const stopping = state.status === "stopping";
+      const wasHeld = state.held;
       state.epoch = event.epoch;
       state.generation = event.generation;
       state.version = event.version;
       state.held = event.held;
-      state.acceptsAudio = event.acceptsAudio;
-      if (event.type === "ready") state.status = "ready";
+      state.acceptsAudio = !stopping && event.acceptsAudio;
+      if (event.type === "ready" && !stopping) state.status = "ready";
       if (event.type === "stateAck") {
-        state.status = "updating";
-        state.interim = ""; state.segments = []; state.proposal = null;
+        if (!stopping) state.status = "updating";
+        if (wasHeld || event.held) {
+          state.interim = ""; state.segments = [];
+        }
+        state.proposal = null;
       }
       if (event.type === "transcript") {
         state.transcriptSeq = Math.max(state.transcriptSeq, event.transcriptSeq);
@@ -68,7 +74,7 @@ const slice = createSlice({
       }
       if (event.type === "error") state.error = event.message ?? "Live session error.";
       if (event.type === "ended") {
-        state.status = "ended";
+        if (!stopping) state.status = "ended";
         state.acceptsAudio = false;
         state.error = null;
       }
@@ -86,5 +92,5 @@ const slice = createSlice({
     liveReset: () => initialState,
   },
 });
-export const { livePreparing, liveConnecting, liveUpdating, liveEventReceived, liveFailed, liveStopped, liveReset, transcriptFinished } = slice.actions;
+export const { livePreparing, liveConnecting, liveUpdating, liveStopping, liveEventReceived, liveFailed, liveStopped, liveReset, transcriptFinished } = slice.actions;
 export const liveReducer = slice.reducer;

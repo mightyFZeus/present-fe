@@ -6,7 +6,9 @@ import { request } from "@/lib/api/request";
 import { invalidResponse, presentationPath, unwrapData } from "@/lib/api/responseHelpers";
 import { LiveClient } from "./LiveClient";
 import { readLiveSession, validSnapshot } from "./liveValidationHelpers";
-import { livePreparing, liveConnecting, liveEventReceived, liveFailed, liveStopped, liveUpdating } from "./liveSlice";
+import { finishTranscript } from "@/features/transcripts/transcriptDownload";
+import { livePreparing, liveConnecting, liveEventReceived, liveFailed, liveStopped, liveStopping, liveUpdating, transcriptFinished } from "./liveSlice";
+import type { LiveState } from "./liveSlice";
 import type { LiveSessionMetadata, NavigationSnapshot } from "./liveTypes";
 
 export const connectLiveSession = createAsyncThunk<
@@ -95,5 +97,38 @@ export const stopLiveSession = createAsyncThunk<void, void, ApiThunkConfig>(
   "live/stop", (_, context) => {
     context.extra.cancelLive();
     context.dispatch(liveStopped());
+  },
+);
+
+export const finishLiveSession = createAsyncThunk<
+  void,
+  { graceful: boolean },
+  ApiThunkConfig & { state: { live: LiveState } }
+>(
+  "live/finish", async ({ graceful }, context) => {
+    const { auth, live } = context.getState();
+    const runtime = context.extra;
+    const client = runtime.live;
+    if (live.status === "stopping") {
+      if (!graceful) context.dispatch(stopLiveSession());
+      return;
+    }
+    if (graceful && client) {
+      context.dispatch(liveStopping());
+      await client.finish();
+    }
+    if (!runtime.isCurrent(auth.generation)) return;
+    if (runtime.live === client) context.dispatch(stopLiveSession());
+
+    const current = context.getState().live;
+    if (current.session?.sessionId === live.session?.sessionId && current.transcriptId === live.transcriptId) {
+      context.dispatch(transcriptFinished());
+    }
+    if (auth.accessToken && live.presentationId && live.transcriptId) {
+      await context.dispatch(finishTranscript({
+        presentationId: live.presentationId,
+        transcriptId: live.transcriptId,
+      }));
+    }
   },
 );

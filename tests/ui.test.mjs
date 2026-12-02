@@ -44,7 +44,7 @@ function fixture(t, handler = () => ({ data: deck })) {
   const calls = [], sockets = [];
   const client = axios.create({ adapter: async (config) => {
     calls.push(config); const value = config.url === "/v1/users/auth/logout" ? { data: { signedOut: true } } : await handler(config);
-    const response = { status: value?.httpError ?? 200, statusText: "OK", headers: {}, config, data: value?.httpError ? value.body : value };
+    const response = { status: value?.httpError ?? value?.status ?? 200, statusText: "OK", headers: {}, config, data: value?.httpError ? value.body : value };
     if (value?.httpError) throw new axios.AxiosError("HTTP failed", "ERR_BAD_RESPONSE", config, undefined, response);
     return response;
   } });
@@ -300,6 +300,7 @@ test("Workspace replaces its controller on Fast Refresh without resetting the de
   socket.emit(event("stateAck", { version: 9, generation: 2, acceptsAudio: false }));
   socket.emit(event("ready", { version: 9, generation: 2 }));
   assert.equal(f.store.getState().live.status, "ready"); assert.equal(f.store.getState().live.version, 9);
+  assert.equal(f.store.getState().live.segments.at(-1).text, "four weeks to a smarter campus");
   completeImages = true; for (const image of pendingImages) image.resolve(new Blob(["slide"], { type: "image/png" }));
   await until(() => deckSlides.every((slide) => f.store.getState().workspace.images[slide.id]?.status === "ready"));
   for (let index = 0; index < 3; index++) {
@@ -401,6 +402,8 @@ test("denied permission never opens provider and old worklet error cannot stop a
   denied = false; const first = c.controller.start(); const firstSocket = await finishReady(f, first);
   const lateClose = firstSocket.onclose;
   const oldHandler = c.nodes[0].onprocessorerror; c.controller.stop(); assert.equal(c.nodes[0].onprocessorerror, null);
+  firstSocket.serverClose(1000, "session stopped");
+  await until(() => f.store.getState().live.status === "ended");
   const second = c.controller.start(); await until(() => f.sockets.length === 2); const socket = await finishReady(f, second);
   oldHandler(); assert.equal(streams[1].track.stopped, 0); assert.equal(f.store.getState().workspace.mic.status, "listening");
   lateClose({ code: 1011, reason: "transcription unavailable" });
@@ -420,6 +423,52 @@ test("denied permission never opens provider and old worklet error cannot stop a
   assert.equal(f.store.resources.live, undefined);
   assert.match(f.store.getState().live.error, /The server received audio too quickly/);
 });
+for (const outcome of ["complete", "provider error", "logout"]) {
+  test(`explicit Stop drains before Finish and respects ${outcome}`, async (t) => {
+    const f = fixture(t, (config) => config.url.endsWith("/finish")
+      ? { status: 204 } : { data: { ...wireSession(), transcriptId: SESSION } });
+    await readyDeck(f.store);
+    const tracks = stream();
+    const c = capture(t, f, () => Promise.resolve(tracks));
+    const socket = await finishReady(f, c.controller.start());
+    const version = f.store.getState().workspace.snapshot.version;
+    const finishes = () => f.calls.filter((call) => call.url.endsWith("/finish"));
+
+    c.controller.stop();
+    assert.equal(tracks.track.stopped, 1);
+    assert.equal(f.store.getState().live.status, "stopping");
+    assert.deepEqual(socket.sent.slice(1).map((data) => JSON.parse(data)), [{ type: "stop" }]);
+    await pause();
+    assert.equal(finishes().length, 0);
+    if (outcome === "logout") {
+      await f.store.dispatch(logout());
+      await pause();
+      assert.equal(socket.closed, true);
+      assert.equal(finishes().length, 0);
+      return;
+    }
+
+    socket.emit(event("transcript", {
+      version, acceptsAudio: false, isFinal: true, transcriptSeq: 1, text: "The last phrase.",
+    }));
+    assert.equal(f.store.getState().live.segments.at(-1).text, "The last phrase.");
+    if (outcome === "provider error") {
+      socket.emit(event("error", { version, acceptsAudio: false, code: "transcript_save_failed" }));
+    }
+    socket.emit(event("ended", { version, acceptsAudio: false }));
+    await pause();
+    assert.equal(socket.closed, false);
+    assert.equal(f.store.getState().live.status, "stopping");
+    assert.equal(finishes().length, 0);
+    await c.controller.start();
+    assert.equal(f.sockets.length, 1);
+    socket.serverClose(outcome === "complete" ? 1000 : 1011, "session stopped");
+    await until(() => finishes().length === 1);
+    assert.equal(f.store.getState().live.transcriptId, null);
+    assert.equal(f.store.getState().live.status, outcome === "complete" ? "ended" : "error");
+  });
+}
+
 test("a terminal speech provider error stops the microphone and preserves the reason", async (t) => {
   const f = fixture(t, () => ({ data: wireSession() })); await readyDeck(f.store);
   const tracks = stream(); const c = capture(t, f, () => Promise.resolve(tracks));

@@ -4,6 +4,7 @@ import { parseLiveEvent, validSnapshot } from "./liveValidationHelpers";
 const MAX_BUFFERED_AUDIO_BYTES = 6400;
 const AUDIO_BACKLOG_LIMIT_MS = 1000;
 const SERVER_CLOSE_GRACE_MS = 500;
+const STOP_CLOSE_TIMEOUT_MS = 4500;
 const CONNECTION_ENDED = "The live connection ended. Resume following when ready.";
 const TRANSCRIPT_SAVE_FAILED = "Transcript saving stopped. Download the saved text, select Stop, then start a new session.";
 const TRANSCRIPTION_UNAVAILABLE = "Speech recognition is unavailable. Resume following to try again.";
@@ -52,6 +53,8 @@ export class LiveClient implements LiveHandle {
   private audioBlockedAt?: number;
   private timer?: ReturnType<typeof setTimeout>;
   private expiry?: ReturnType<typeof setTimeout>;
+  private stopTimer?: ReturnType<typeof setTimeout>;
+  private finishing?: { promise: Promise<void>; resolve: () => void; error?: string };
   private resolve?: (value: LiveSessionMetadata) => void;
   private reject?: (error: Error) => void;
 
@@ -97,11 +100,14 @@ export class LiveClient implements LiveHandle {
       };
       this.socket.onmessage = (event) => this.receive(event.data);
       this.socket.onerror = () => {
-        if (!this.serverEnded) this.fail("The live connection is unavailable.");
+        if (!this.serverEnded && !this.finishing) this.fail("The live connection is unavailable.");
       };
-      this.socket.onclose = ({ code, reason }) => this.fail(closeMessage(code, reason));
+      this.socket.onclose = ({ code, reason }) => {
+        if (this.finishing && code === 1000 && !this.finishing.error) this.close();
+        else this.fail(this.finishing?.error ?? closeMessage(code, reason));
+      };
       this.expiry = setTimeout(() => {
-        if (!this.closed && this.callbacks.active()) this.callbacks.ended();
+        if (!this.closed && !this.finishing && this.callbacks.active()) this.callbacks.ended();
         this.close();
       }, Math.max(0, Date.parse(this.metadata.expiresAt) - Date.now()));
     });
@@ -117,7 +123,8 @@ export class LiveClient implements LiveHandle {
     if (this.closed) return false;
     if (!this.callbacks.active()) { this.close(); return false; }
     if (Date.parse(this.metadata.expiresAt) <= Date.now()) {
-      this.callbacks.ended(); this.close(); return false;
+      if (!this.finishing) this.callbacks.ended();
+      this.close(); return false;
     }
     return true;
   }
@@ -158,15 +165,20 @@ export class LiveClient implements LiveHandle {
       }
     }
     if (event.type === "proposal") {
-      if (!this.ready || this.snapshot.held || event.transcriptSeq <= this.lastPublished) return;
+      if (this.finishing || !this.ready || this.snapshot.held || event.transcriptSeq <= this.lastPublished) return;
       // A valid active result can precede newer pending speech: do not compare to lastFinal.
       this.lastPublished = event.transcriptSeq;
     }
     if (event.type === "error" && !event.acceptsAudio) {
+      const message = event.code === "transcription_unavailable" ? TRANSCRIPTION_UNAVAILABLE :
+        event.code === "transcript_save_failed" ? TRANSCRIPT_SAVE_FAILED : CONNECTION_ENDED;
+      if (this.finishing) {
+        this.finishing.error = message;
+        return;
+      }
       this.serverEnded = true;
       this.ready = false;
-      this.fail(event.code === "transcription_unavailable" ? TRANSCRIPTION_UNAVAILABLE :
-        event.code === "transcript_save_failed" ? TRANSCRIPT_SAVE_FAILED : CONNECTION_ENDED);
+      this.fail(message);
       return;
     }
     if (event.type === "ended") {
@@ -174,13 +186,13 @@ export class LiveClient implements LiveHandle {
       this.ready = false;
       this.clearTimers();
       // The server sends the close frame with its reason after this event.
-      this.timer = setTimeout(() => this.fail(CONNECTION_ENDED), SERVER_CLOSE_GRACE_MS);
+      if (!this.finishing) this.timer = setTimeout(() => this.fail(CONNECTION_ENDED), SERVER_CLOSE_GRACE_MS);
     }
     this.callbacks.event(event);
   }
 
   updateSnapshot(snapshot: NavigationSnapshot) {
-    if (!this.usable() || !this.ready || !this.socket || this.socket.readyState !== 1 || !validSnapshot(snapshot) ||
+    if (!this.usable() || this.finishing || !this.ready || !this.socket || this.socket.readyState !== 1 || !validSnapshot(snapshot) ||
         snapshot.version <= this.snapshot.version) throw new Error("A ready session and increasing valid snapshot are required.");
     this.ready = false; this.awaitingAck = true; this.snapshot = structuredClone(snapshot);
     this.audioBlockedAt = undefined;
@@ -189,7 +201,7 @@ export class LiveClient implements LiveHandle {
   }
 
   sendPcm(data: ArrayBuffer | Uint8Array) {
-    if (!this.usable() || !this.ready || this.snapshot.held || !this.socket) throw new Error("Audio is not currently accepted.");
+    if (!this.usable() || this.finishing || !this.ready || this.snapshot.held || !this.socket) throw new Error("Audio is not currently accepted.");
     // The native socket can start closing before it delivers the close event.
     if (this.socket.readyState !== 1) return;
     if (!(data instanceof ArrayBuffer) && !(data instanceof Uint8Array)) throw new Error("PCM bytes are required.");
@@ -210,6 +222,26 @@ export class LiveClient implements LiveHandle {
     this.socket.send(bytes);
   }
 
+  finish(): Promise<void> {
+    if (this.finishing) return this.finishing.promise;
+    if (!this.usable() || !this.socket || this.socket.readyState !== 1 || !this.authSent) {
+      this.close();
+      return Promise.resolve();
+    }
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => { resolve = done; });
+    this.finishing = { promise, resolve };
+    if (this.timer) clearTimeout(this.timer);
+    this.stopTimer = setTimeout(() => {
+      this.fail(this.finishing?.error ?? "The live connection could not finish saving the last words.");
+    }, STOP_CLOSE_TIMEOUT_MS);
+    if (!this.serverEnded) {
+      try { this.socket.send(JSON.stringify({ type: "stop" })); }
+      catch { this.close(); }
+    }
+    return promise;
+  }
+
   private clearTimers() {
     if (this.timer) clearTimeout(this.timer);
     if (this.expiry) clearTimeout(this.expiry);
@@ -223,13 +255,12 @@ export class LiveClient implements LiveHandle {
   close() {
     if (this.closed) return;
     this.closed = true; this.ready = false; this.ticket = undefined; this.clearTimers();
+    if (this.stopTimer) clearTimeout(this.stopTimer);
+    this.finishing?.resolve();
     this.reject?.(new Error("The live connection ended.")); this.reject = undefined;
     if (this.socket) {
       this.socket.onopen = null; this.socket.onmessage = null;
       this.socket.onerror = null; this.socket.onclose = null;
-      if (this.socket.readyState === 1 && this.authSent && !this.serverEnded) {
-        try { this.socket.send(JSON.stringify({ type: "stop" })); } catch { /* Closing is best effort. */ }
-      }
       try { this.socket.close(1000, "Session ended"); } catch { /* Already closed. */ }
     }
   }

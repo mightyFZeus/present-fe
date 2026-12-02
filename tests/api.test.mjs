@@ -240,6 +240,27 @@ test("a bare ended event blocks audio and closes within a short grace period", a
   assert.match(errors[0], /The live connection ended/);
 });
 
+test("graceful Stop times out if the peer never closes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const socket = new Socket();
+  const errors = [];
+  const client = new LiveClient(wireSession(), snapshot, "http://localhost:8080", () => socket, {
+    active: () => true, event() {}, error: (message) => errors.push(message), ended() {},
+  });
+  t.after(() => client.close());
+  const ready = client.connect(); socket.open(); socket.emit(event("ready")); await ready;
+  const stop = client.finish();
+  assert.equal(client.finish(), stop);
+  assert.deepEqual(socket.sent.slice(1).map((data) => JSON.parse(data)), [{ type: "stop" }]);
+  t.mock.timers.tick(4499);
+  assert.equal(socket.closed, false);
+  t.mock.timers.tick(1);
+  await stop;
+  assert.equal(socket.closed, true);
+  assert.equal(socket.sent.length, 2);
+  assert.match(errors[0], /could not finish saving/);
+});
+
 test("unexpected close reasons do not expose raw peer text", async (t) => {
   const socket = new Socket();
   const errors = [];

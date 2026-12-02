@@ -1,7 +1,5 @@
-import { transcriptFinished } from "@/features/live/liveSlice";
-import { finishTranscript } from "@/features/transcripts/transcriptDownload";
 import type { AppStore } from "@/store/store";
-import { connectLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
+import { connectLiveSession, finishLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
 import { sessionCleared } from "@/features/auth/authSlice";
 import { presentationsApi } from "@/features/presentations/presentationsApi";
 import { micChanged, micLevel, snapshotChanged } from "@/features/workspace/workspaceSlice";
@@ -42,7 +40,7 @@ export class CaptureController {
   detach(stopTransport = true) {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
-    if (stopTransport) this.stop();
+    if (stopTransport) this.stop(false);
     else if (this.operation) this.dispose(this.operation);
   }
 
@@ -106,7 +104,7 @@ export class CaptureController {
     const state = this.store.getState();
     const deck = state.workspace.deck; const snapshot = state.workspace.snapshot;
     const ready = deck ? presentationsApi.endpoints.getPresentation.select(deck.id)(state).data?.status === "ready" : false;
-    if (!state.auth.accessToken || !ready || !deck || !snapshot) return;
+    if (!state.auth.accessToken || !ready || !deck || !snapshot || state.live.status === "stopping") return;
     if (this.operation) this.dispose(this.operation);
     void this.store.dispatch(stopLiveSession());
     let context: AudioContext;
@@ -213,16 +211,10 @@ export class CaptureController {
     this.markHeld();
     this.store.dispatch(micChanged({ status: "held", error: message }));
   }
-  stop() {
-    const current = this.store.getState();
-    const transcriptId = current.live.transcriptId;
-    this.store.dispatch(transcriptFinished());
-    const presentationId = current.live.presentationId;
+  stop(graceful = true) {
     if (this.operation) this.dispose(this.operation);
-    void this.store.dispatch(stopLiveSession()); this.markHeld();
+    void this.store.dispatch(finishLiveSession({ graceful }));
+    this.markHeld();
     this.store.dispatch(micChanged({ status: "off" }));
-    if (transcriptId && presentationId && current.auth.accessToken) {
-      void this.store.dispatch(finishTranscript({ presentationId, transcriptId }));
-    }
   }
 }
