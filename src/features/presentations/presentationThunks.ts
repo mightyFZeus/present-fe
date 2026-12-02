@@ -18,7 +18,12 @@ const uploadRequest = createAsyncThunk<
   const data = new FormData();
   data.append("document", file);
   // The browser/Axios sets multipart Content-Type and its boundary.
-  const result = await request({ url: "/v1/presentations", method: "POST", data }, context);
+  const result = await request({
+    url: "/v1/presentations",
+    method: "POST",
+    data,
+    timeoutMs: 110_000,
+  }, context);
   if (result.error) return context.rejectWithValue(result.error);
   const presentation = unwrapData<Presentation>(result.data);
   if (!presentation) return context.rejectWithValue(invalidResponse());

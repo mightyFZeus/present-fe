@@ -68,7 +68,8 @@ No agent has performed a real sign-in, uploaded a deck, or activated a microphon
 The file input and drop target send one multipart `document` field. Local checks
 accept PDF/PPTX, at most 20 MiB file bytes and 255 UTF-8 filename bytes. The backend
 limits the **whole multipart body** to 20 MiB and enforces slide/page capacity; allow
-space for the multipart overhead. Cancellation prevents late upload completion
+space for the multipart overhead. The upload request allows 110 seconds.
+Cancellation prevents late upload completion
 from selecting a deck. Queued/processing status polls every 1.5 seconds; ready or
 failed stops polling. Failed preparation displays the server's safe error.
 

@@ -89,7 +89,9 @@ test("presentation paths, per-request Bearer, AI timeouts and multipart document
   assert.equal(upload.meta.arg.uploadId.startsWith("upload-"), true);
   assert.deepEqual(calls.slice(1).map((call) => call.url), [`/v1/presentations/${ID}`, `/v1/presentations/${ID}/slides`, `/v1/presentations/${ID}/retrieve`, `/v1/presentations/${ID}/propose`, "/v1/presentations"]);
   for (const call of calls.slice(1)) assert.equal(call.headers.get("Authorization"), `Bearer ${accessToken}`);
+  assert.equal(calls[1].timeout, 15_000);
   assert.equal(calls[3].timeout, 185_000); assert.equal(calls[4].timeout, 185_000);
+  assert.equal(calls.at(-1).timeout, 110_000);
   assert.equal(client.defaults.headers.common.Authorization, undefined);
   const form = calls.at(-1).data;
   assert.equal(form instanceof FormData, true);
