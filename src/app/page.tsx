@@ -1,9 +1,19 @@
-import type { Metadata } from "next";
 import { LandingPage } from "@/features/landing/LandingPage";
+import { homeDescription, homepageStructuredData, publicPageMetadata } from "@/lib/siteMetadata";
 
-export const metadata: Metadata = {
-  title: "Prezntly | Speak naturally. Your slides follow.",
-  description: "Live voice following for your PDF or PowerPoint deck. Speak naturally, ask for a slide by number or topic, and keep control with Hold, Stop and manual navigation.",
-};
+export const metadata = publicPageMetadata(
+  "/",
+  "Prezntly | Voice-Controlled Presentations",
+  homeDescription,
+);
 
-export default function Home() { return <LandingPage />; }
+const siteJsonLd = JSON.stringify(homepageStructuredData).replace(/</g, "\\u003c");
+
+export default function Home() {
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
+      <LandingPage />
+    </>
+  );
+}

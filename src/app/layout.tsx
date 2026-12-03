@@ -2,12 +2,21 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { StoreProvider } from "@/components/providers/StoreProvider";
+import { homeDescription, siteMarkPath, siteMarkSize, siteName, siteOrigin } from "@/lib/siteMetadata";
 
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Prezntly",
-  description: "Present with your voice. Your slides follow along.",
+  metadataBase: new URL(siteOrigin),
+  title: siteName,
+  description: homeDescription,
+  icons: {
+    icon: {
+      url: siteMarkPath,
+      type: "image/png",
+      sizes: `${siteMarkSize}x${siteMarkSize}`,
+    },
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

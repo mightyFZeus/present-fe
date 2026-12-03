@@ -1,6 +1,10 @@
 import { Plus } from "lucide-react";
 
 const questions = [
+  {
+    title: "What is Prezntly?",
+    answer: "Prezntly is a web app for presenting PDF and PowerPoint decks. It listens when you start Following and can show the slide that matches what you say. You can also ask for a slide by voice or change it manually.",
+  },
   { title: "What can I upload?", answer: "PDF and PowerPoint (.pptx) presentations within the 20 MiB upload limit. Prezntly prepares your existing deck; you do not need to rebuild it in the app." },
   { title: "Do I need to read my slides word for word?", answer: "No. Prezntly prepares context from the content of your deck and matches your speech to the topic. You can explain an idea in your own words without writing a separate script or recording a rehearsal. Clear context helps the matching." },
   { title: "Which voice commands can I use?", answer: "Try “Go to slide three,” “Go to slide number 5,” or “Go to the slide about payments.” Use one complete command at a time while Following is active. Numbers refer to the slide’s position in your deck, and the requested slide or topic needs to exist in that presentation." },
