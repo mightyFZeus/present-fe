@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { presentationsApi, useGetPresentationQuery, useGetPresentationSlidesQuery } from "@/features/presentations/presentationsApi";
 import { useAppSelector, useAppStore } from "@/store/hooks";
+import { usePreparationCreditNotice } from "@/features/credits/useCreditNotices";
 import { WorkspaceController } from "./WorkspaceController";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { orderedSlides } from "./navigationHelpers";
@@ -39,6 +40,8 @@ export function Workspace({ presentationId }: { presentationId?: string } = {}) 
     refetchOnMountOrArgChange: true,
   });
   const presentation = metadata.currentData;
+  const observed = useMemo(() => presentation && !deleted ? [presentation] : [], [presentation, deleted]);
+  usePreparationCreditNotice(observed);
   const slideQuery = useGetPresentationSlidesQuery(id, {
     skip: !auth.accessToken || !valid || deleted || presentation?.status !== "ready",
   });

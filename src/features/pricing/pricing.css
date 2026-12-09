@@ -3,10 +3,11 @@
 .pricing-kicker { margin: 0 0 24px; color: var(--landing-accent); font-size: 14px; }
 .pricing-page .pricing-intro h1 {
   margin: 0;
+  font-family: var(--font-display);
   font-size: clamp(52px, 6vw, 84px);
   line-height: 1.05;
-  font-weight: 550;
-  letter-spacing: -0.05em;
+  font-weight: 400;
+  letter-spacing: -0.015em;
 }
 .pricing-intro-bottom {
   display: flex;

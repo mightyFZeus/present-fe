@@ -287,6 +287,22 @@ test("Tab reveals hidden controls and focuses them after commit without trapping
   assert.equal(f.document.activeElement, f.stage); assert.equal(f.time.pending(), 0);
 });
 
+test("presentation shortcuts yield to an open modal", async (t) => {
+  const f = attached(t);
+  f.controller.enter();
+  await f.controller.toggleFullscreen();
+  f.time.flushFrames();
+  f.store.dispatch(presentationControlsHidden());
+  const modalTitle = new Element(f.document);
+  modalTitle.closest = (selector) => selector === "dialog[open]" ? modalTitle : null;
+  modalTitle.focus();
+  assert.equal(key(f.document, "Tab").defaultPrevented, false);
+  assert.equal(key(f.document, "Escape").defaultPrevented, false);
+  assert.equal(f.document.fullscreenElement, f.root);
+  assert.equal(selectPresentation(f.store.getState()).active, true);
+  assert.equal(f.calls.hold, 0);
+});
+
 test("a pending native Workspace exit cannot override a real Resume listening transition", async (t) => {
   const f = attached(t); f.store.dispatch(micChanged({ status: "listening" }));
   await f.controller.toggleFullscreen();

@@ -1,6 +1,7 @@
 import axios from "axios";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { sessionCleared } from "@/features/auth/authSlice";
+import { creditLimitMessage, creditLimitReached } from "@/features/credits/creditNoticeSlice";
 import type { ApiRuntime } from "./ApiRuntime";
 import type { ApiResult, AxiosQueryArgs } from "./apiTypes";
 import { isRecord } from "./responseHelpers";
@@ -97,6 +98,9 @@ export async function request(
         const message = await errorMessage(error.response?.data);
         const interrupted = stateError();
         if (interrupted) return interrupted;
+        if (authenticated && status === 409 && message === creditLimitMessage) {
+          context.dispatch(creditLimitReached());
+        }
         if (authenticated && status === 401 && runtime.auth().accessToken === token) {
           context.dispatch(sessionCleared({ reason: "Session expired. Sign in again." }));
         }

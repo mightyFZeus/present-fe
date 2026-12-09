@@ -6,6 +6,7 @@ import { ArrowUpRight, Check, FileText, FileUp, Pencil, RefreshCw, Trash2, X } f
 import { presentationsApi, useListPresentationsInfiniteQuery } from "@/features/presentations/presentationsApi";
 import type { PresentationSummary } from "@/features/presentations/presentationTypes";
 import { useAppSelector, useAppStore } from "@/store/hooks";
+import { usePreparationCreditNotice } from "@/features/credits/useCreditNotices";
 import { presentationHref, visibleSavedPresentations } from "./libraryHelpers";
 import { UploadPanel } from "./UploadPanel";
 import { DeckPreparationMark } from "./DeckPreparationMark";
@@ -306,6 +307,7 @@ export function SavedPresentations({ controller, onUploaded }: {
   const presentations = useMemo(() =>
     visibleSavedPresentations(query.currentData?.pages ?? [], changes),
   [query.currentData, changes]);
+  usePreparationCreditNotice(presentations);
   const selected = selection.generation === generation ? selection.ids.filter((id) =>
     presentations.some((presentation) => presentation.id === id),
   ) : [];

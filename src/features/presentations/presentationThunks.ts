@@ -1,6 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { AppStore } from "@/store/store";
 import type { ApiThunkConfig } from "@/lib/api/thunkTypes";
+import { creditPreparationsObserved } from "@/features/credits/creditNoticeSlice";
 import { request } from "@/lib/api/request";
 import { invalidResponse, presentationPath, unwrapData, uuid } from "@/lib/api/responseHelpers";
 import { assetLoaded, assetRemoved } from "./assetsSlice";
@@ -27,6 +28,7 @@ const uploadRequest = createAsyncThunk<
   if (result.error) return context.rejectWithValue(result.error);
   const presentation = unwrapData<Presentation>(result.data);
   if (!presentation) return context.rejectWithValue(invalidResponse());
+  context.dispatch(creditPreparationsObserved([presentation]));
   context.dispatch(presentationsApi.util.invalidateTags([{ type: "Presentations", id: "LIST" }]));
   return presentation;
 });

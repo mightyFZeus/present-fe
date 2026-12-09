@@ -4,6 +4,7 @@ import { authReducer, sessionCleared, type AuthState } from "@/features/auth/aut
 import { renewSession } from "@/features/auth/authThunks";
 import { assetsReducer, assetsCleared } from "@/features/presentations/assetsSlice";
 import { liveReducer, liveReset } from "@/features/live/liveSlice";
+import { creditNoticeReducer, creditNoticeReset } from "@/features/credits/creditNoticeSlice";
 import { workspaceReducer, workspaceReset } from "@/features/workspace/workspaceSlice";
 import { ApiRuntime, type RuntimeOptions } from "@/lib/api/ApiRuntime";
 
@@ -22,6 +23,7 @@ export function makeStore(options: RuntimeOptions = {}) {
       store.dispatch(assetsCleared());
       store.dispatch(liveReset());
       store.dispatch(workspaceReset());
+      store.dispatch(creditNoticeReset());
     }
     if (previous.generation !== auth.generation || previous.accessToken !== auth.accessToken ||
         previous.expiresAt !== auth.expiresAt) {
@@ -52,6 +54,7 @@ export function makeStore(options: RuntimeOptions = {}) {
       workspace: workspaceReducer,
       assets: assetsReducer,
       live: liveReducer,
+      creditNotice: creditNoticeReducer,
       [api.reducerPath]: api.reducer,
     },
     middleware: (getDefaultMiddleware) => getDefaultMiddleware({

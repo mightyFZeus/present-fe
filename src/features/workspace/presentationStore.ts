@@ -3,6 +3,7 @@ import type { AppStore, RootState } from "@/store/store";
 import { authReducer } from "@/features/auth/authSlice";
 import { assetsReducer } from "@/features/presentations/assetsSlice";
 import { liveReducer } from "@/features/live/liveSlice";
+import { creditNoticeReducer } from "@/features/credits/creditNoticeSlice";
 import { api } from "@/store/services/api";
 import { workspaceReducer } from "./workspaceSlice";
 import { presentationEntered, presentationReducer } from "./presentationSlice";
@@ -13,6 +14,7 @@ const reducer = combineReducers({
   workspace: workspaceReducer,
   assets: assetsReducer,
   live: liveReducer,
+  creditNotice: creditNoticeReducer,
   [api.reducerPath]: api.reducer,
   presentation: presentationReducer,
 });

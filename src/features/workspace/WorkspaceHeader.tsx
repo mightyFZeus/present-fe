@@ -8,6 +8,7 @@ import { BackendStatus } from "@/components/BackendStatus";
 import { googleIdentity } from "@/features/auth/googleIdentity";
 import { logout } from "@/features/auth/authThunks";
 import { useAppSelector, useAppStore } from "@/store/hooks";
+import "../profile/profile.css";
 
 export function WorkspaceHeader({ presenter = false }: { presenter?: boolean }) {
   const store = useAppStore();
@@ -23,9 +24,10 @@ export function WorkspaceHeader({ presenter = false }: { presenter?: boolean }) 
     <div className="header-meta">
       <BackendStatus />
       <div className="account-area">{user ? <>
-        <span className="account-name"><UserRound size={16} aria-hidden="true" />
+        <Link href="/profile" className="account-name account-profile-link" aria-label="Profile" prefetch={false}>
+          <UserRound size={16} aria-hidden="true" />
           <span className="account-name-text">{[user.firstName, user.lastName].filter(Boolean).join(" ") || "Signed in"}</span>
-        </span>
+        </Link>
         <button className="icon-button" aria-label="Sign out" onClick={() => {
           googleIdentity.disableAutoSelect();
           store.dispatch(logout());

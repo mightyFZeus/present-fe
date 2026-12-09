@@ -14,6 +14,7 @@ const { signInWithGoogle, logout } = load("../src/features/auth/authThunks.ts");
 const { uploadPresentation, loadPresentationSource, loadSlideImage, releaseAsset } = load("../src/features/presentations/presentationThunks.ts");
 const { connectLiveSession, stopLiveSession } = load("../src/features/live/liveThunks.ts");
 const { LiveClient } = load("../src/features/live/LiveClient.ts");
+const { creditPreparationsObserved } = load("../src/features/credits/creditNoticeSlice.ts");
 const requestModule = load("../src/lib/api/request.ts");
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -114,6 +115,50 @@ test("authenticated binary helpers keep Blobs outside Redux and revoke URLs", as
   store.dispatch(logout());
   assert.equal(resolveObjectURL(image.url), undefined);
   assert.deepEqual(store.getState().assets.byKey, {});
+});
+
+test("only an authenticated credit conflict opens the pricing notice", async (t) => {
+  let error = "presentation is still preparing";
+  const { store } = fixture(t, (config) => config.url === "/v1/users/auth/google"
+    ? { data: { accessToken: token(), expiresIn: 3600, user: user() } }
+    : { httpError: 409, body: { error } });
+  await login(store);
+  const endpoint = presentationsApi.endpoints.getPresentation;
+  await store.dispatch(endpoint.initiate(ID));
+  assert.equal(store.getState().creditNotice.open, false);
+  error = "not enough Prezntly credits";
+  await store.dispatch(healthApi.endpoints.getHealth.initiate());
+  assert.equal(store.getState().creditNotice.open, false);
+  await store.dispatch(endpoint.initiate(ID, { forceRefetch: true }));
+  assert.equal(store.getState().creditNotice.open, true);
+});
+
+test("an upload can report credit exhaustion on its first preparation poll", async (t) => {
+  const { store } = fixture(t, (config) => config.url === "/v1/users/auth/google"
+    ? { data: { accessToken: token(), expiresIn: 3600, user: user() } }
+    : { data: { id: ID, status: "queued" } });
+  await login(store);
+  await uploadPresentation(store, new File(["%PDF sample"], "deck.pdf", { type: "application/pdf" })).unwrap();
+  store.dispatch(creditPreparationsObserved([
+    { id: ID, status: "failed", error: "not enough Prezntly credits" },
+  ]));
+  assert.equal(store.getState().creditNotice.open, true);
+});
+
+test("an old account's delayed credit conflict cannot open the pricing notice", async (t) => {
+  let account = 0;
+  const late = deferred();
+  const { store, calls } = fixture(t, (config) => config.url === "/v1/users/auth/google"
+    ? { data: { accessToken: token(String(++account)), expiresIn: 3600, user: user(account === 1 ? ID : SLIDE) } }
+    : late.promise);
+  await login(store);
+  const task = store.dispatch(presentationsApi.endpoints.getPresentation.initiate(ID));
+  await until(() => calls.some((call) => call.url === `/v1/presentations/${ID}`));
+  store.dispatch(logout());
+  await login(store);
+  late.resolve({ httpError: 409, body: { error: "not enough Prezntly credits" } });
+  await task;
+  assert.equal(store.getState().creditNotice.open, false);
 });
 
 test("current-session 401 clears auth/resources while public sign-in 401 preserves auth", async (t) => {
@@ -353,6 +398,44 @@ test("failed reconnect clears old ready state and synchronous abort never constr
   await task; await new Promise((resolve) => setImmediate(resolve)); unsubscribe();
   assert.equal(sockets.length, 1); assert.equal(store.resources.live, undefined);
   assert.equal(store.getState().live.acceptsAudio, false);
+});
+
+test("live credit exhaustion opens the pricing notice and closes the stream", async (t) => {
+  const sockets = [];
+  const { store } = fixture(t, (config) => config.url === "/v1/users/auth/google"
+    ? { data: { accessToken: token(), expiresIn: 3600, user: user() } }
+    : { data: wireSession() }, {
+      socketFactory() {
+        const socket = new Socket();
+        sockets.push(socket);
+        return socket;
+      },
+    });
+  await login(store);
+  const connect = async () => {
+    const count = sockets.length;
+    const task = store.dispatch(connectLiveSession({ presentationId: ID, snapshot }));
+    await until(() => sockets.length > count);
+    const socket = sockets.at(-1);
+    socket.open();
+    socket.emit(event("ready"));
+    await task.unwrap();
+    return socket;
+  };
+  const ordinary = await connect();
+  ordinary.emit(event("error", { code: "transcription_unavailable", acceptsAudio: false }));
+  assert.equal(ordinary.closed, true);
+  assert.equal(store.getState().creditNotice.open, false);
+
+  const limited = await connect();
+  limited.emit(event("error", { code: "insufficient_credits", sessionId: SESSION2, acceptsAudio: false }));
+  assert.equal(store.getState().creditNotice.open, false);
+  store.resources.live.updateSnapshot({ ...snapshot, version: snapshot.version + 1 });
+  limited.emit(event("error", { code: "insufficient_credits", acceptsAudio: false }));
+  assert.equal(store.getState().creditNotice.open, true);
+  assert.equal(store.getState().live.acceptsAudio, false);
+  assert.equal(store.getState().live.error, "Not enough credits to keep following.");
+  assert.equal(limited.closed, true);
 });
 
 test("foreign/query-bearing live paths are rejected before opening a socket", async (t) => {

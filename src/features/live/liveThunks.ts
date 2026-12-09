@@ -7,6 +7,7 @@ import { invalidResponse, presentationPath, unwrapData } from "@/lib/api/respons
 import { LiveClient } from "./LiveClient";
 import { readLiveSession, validSnapshot } from "./liveValidationHelpers";
 import { finishTranscript } from "@/features/transcripts/transcriptDownload";
+import { creditLimitReached } from "@/features/credits/creditNoticeSlice";
 import { livePreparing, liveConnecting, liveEventReceived, liveFailed, liveStopped, liveStopping, liveUpdating, transcriptFinished } from "./liveSlice";
 import type { LiveState } from "./liveSlice";
 import type { LiveSessionMetadata, NavigationSnapshot } from "./liveTypes";
@@ -50,6 +51,10 @@ export const connectLiveSession = createAsyncThunk<
   const client: LiveClient = new LiveClient(session, snapshot, runtime.origin!, runtime.socketFactory, {
     active: (): boolean => owned() && runtime.live === client,
     event: (event) => {
+      if (event.type === "error" && event.code === "insufficient_credits") {
+        context.dispatch(creditLimitReached());
+        if (!event.acceptsAudio) return;
+      }
       context.dispatch(liveEventReceived({ event, at: Date.now() }));
     },
     error: finish,

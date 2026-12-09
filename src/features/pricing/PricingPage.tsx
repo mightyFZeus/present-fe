@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Plus } from "lucide-react";
 import { LandingHeader } from "@/features/landing/LandingHeader";
 import { LandingFooter } from "@/features/landing/LandingFooter";
-import { landingDisplay, landingSans } from "@/features/landing/landingFont";
+import { landingSans } from "@/features/landing/landingFont";
 import "@/features/landing/landing.css";
 import "./pricing.css";
 
@@ -88,7 +88,7 @@ function exampleUse(pages: number, liveMinutes: number) {
 }
 
 export function PricingPage() {
-  return <div className={`present-landing pricing-page ${landingSans.variable} ${landingDisplay.variable}`}>
+  return <div className={`present-landing pricing-page ${landingSans.variable}`}>
     <a className="landing-skip-link" href="#pricing-content">Skip to pricing</a>
     <LandingHeader />
     <main id="pricing-content" tabIndex={-1}>
@@ -96,7 +96,7 @@ export function PricingPage() {
         <p className="pricing-kicker">Monthly pricing</p>
         <h1 id="pricing-title">Plans for your<br /><em>next presentation.</em></h1>
         <div className="pricing-intro-bottom">
-          <p>Compare monthly prices and credit allowances for deck preparation and live time.</p>
+          <p>Use one monthly credit balance to prepare decks and present live.</p>
           <span className="pricing-billing">Monthly prices in NGN</span>
         </div>
       </section>
@@ -141,7 +141,7 @@ export function PricingPage() {
           </p>
         </article>
         <p className="pricing-launch-note">
-          The current trial uses separate credit rates. Unused subscription credits expire at the end of each billing cycle.
+          Unused subscription credits expire at the end of each billing cycle. The current trial uses separate credit rates.
         </p>
       </section>
 

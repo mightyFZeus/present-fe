@@ -134,7 +134,10 @@ export class LiveClient implements LiveHandle {
     const event = parseLiveEvent(data);
     if (!event) { this.fail("The live server sent an invalid event."); return; }
     if (event.sessionId !== this.metadata.sessionId || (this.epoch && event.epoch !== this.epoch)) return;
-    if (event.version !== this.snapshot.version) return;
+    // Credits belong to the live session, regardless of which slide is active.
+    const creditLimit = event.type === "error" && event.code === "insufficient_credits" &&
+      !event.acceptsAudio;
+    if (!creditLimit && event.version !== this.snapshot.version) return;
     if (!this.epoch) {
       if (!["ready", "error", "ended"].includes(event.type)) { this.fail("Live readiness is required."); return; }
       this.epoch = event.epoch;
@@ -156,7 +159,7 @@ export class LiveClient implements LiveHandle {
       this.resolve?.(this.metadata); this.resolve = undefined; this.reject = undefined;
       return;
     }
-    if (event.generation !== this.generation) return;
+    if (!creditLimit && event.generation !== this.generation) return;
     if (event.type === "transcript") {
       if (!this.ready || this.snapshot.held || event.transcriptSeq < this.lastFinal) return;
       if (event.isFinal) {
@@ -170,8 +173,10 @@ export class LiveClient implements LiveHandle {
       this.lastPublished = event.transcriptSeq;
     }
     if (event.type === "error" && !event.acceptsAudio) {
-      const message = event.code === "transcription_unavailable" ? TRANSCRIPTION_UNAVAILABLE :
+      const message = creditLimit ? "Not enough credits to keep following." :
+        event.code === "transcription_unavailable" ? TRANSCRIPTION_UNAVAILABLE :
         event.code === "transcript_save_failed" ? TRANSCRIPT_SAVE_FAILED : CONNECTION_ENDED;
+      if (creditLimit) this.callbacks.event(event);
       if (this.finishing) {
         this.finishing.error = message;
         return;

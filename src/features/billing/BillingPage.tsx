@@ -6,9 +6,10 @@ import { useSearchParams } from "next/navigation";
 
 import { GoogleSignIn } from "@/features/auth/GoogleSignIn";
 import { authRouteStatus } from "@/features/auth/authRouteHelpers";
+import { useCreditBalanceNotice } from "@/features/credits/useCreditNotices";
 import { LandingFooter } from "@/features/landing/LandingFooter";
 import { LandingHeader } from "@/features/landing/LandingHeader";
-import { landingDisplay, landingSans } from "@/features/landing/landingFont";
+import { landingSans } from "@/features/landing/landingFont";
 import { useAppSelector } from "@/store/hooks";
 import {
   billingApi,
@@ -58,6 +59,8 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   const [startCheckout, checkout] = useStartCheckoutMutation();
   const selected = search.get("plan");
   const current = subscription.currentData;
+  useCreditBalanceNotice(!returning && !subscription.isFetching && !subscription.isError &&
+    current?.status === "active" ? current.remainingCredits : undefined);
   const plan = isPaidPlan(selected) ? selected : current?.plan;
   const reference = search.get("reference") ?? search.get("trxref") ?? current?.pendingReference;
 
@@ -70,7 +73,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
     }
   }
 
-  return <div className={`present-landing pricing-page ${landingSans.variable} ${landingDisplay.variable}`}>
+  return <div className={`present-landing pricing-page ${landingSans.variable}`}>
     <LandingHeader />
     <main className="landing-shell pricing-intro" aria-labelledby="billing-title">
       <h1 id="billing-title">{returning ? "Payment status" : "Billing"}</h1>

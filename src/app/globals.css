@@ -1,5 +1,23 @@
 @import "tailwindcss";
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("./fonts/InstrumentSerif-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("./fonts/InstrumentSerif-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
+  --font-display: "Instrument Serif", Georgia, serif;
   --canvas: oklch(0.975 0.006 190);
   --surface: oklch(0.995 0.003 190);
   --surface-muted: oklch(0.95 0.008 190);
@@ -27,3 +45,40 @@ button:disabled { cursor: not-allowed; }
 button, a, input, [tabindex] { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 ::selection { background: var(--accent-tint); color: var(--ink); }
+
+.credit-notice {
+  margin: auto;
+  width: min(28rem, calc(100% - 2rem));
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 18%);
+}
+.credit-notice::backdrop { background: rgb(0 0 0 / 55%); }
+.credit-notice h2 {
+  margin: 0 0 .5rem;
+  font: 400 2.25rem/1.1 var(--font-display);
+}
+.credit-notice h2:focus { outline: none; }
+.credit-notice p { margin: 0; color: var(--muted); }
+.credit-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .75rem;
+  margin-top: 1.5rem;
+}
+.credit-notice-actions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: .625rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .625rem;
+  text-decoration: none;
+}
+.credit-notice-actions button:hover { background: var(--surface-muted); }
+.credit-notice-actions a { background: var(--accent); color: white; border-color: var(--accent); }
+.credit-notice-actions a:hover { background: var(--accent-hover); }
