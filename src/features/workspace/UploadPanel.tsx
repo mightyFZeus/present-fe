@@ -46,7 +46,7 @@ export function UploadPanel({ controller, library = false, onUploaded, members }
     {members && <fieldset className="shared-deck-members" disabled={disabled}>
       <legend>Assign this deck to members</legend>
       {members.length > 0 ?
-        <p className="supporting">Select the members who can open and present this deck.</p> :
+        <p className="supporting">Select the members who can present this deck.</p> :
         <p className="supporting">
           <a href="#workspace-members-title">Invite a member</a> and wait for them to accept.
         </p>}
@@ -56,7 +56,7 @@ export function UploadPanel({ controller, library = false, onUploaded, members }
           setSelectedMembers((previous) => checked
             ? [...previous, member.id] : previous.filter((id) => id !== member.id));
         }} />
-        {member.name || member.email}
+        {member.name || member.email || "Workspace member"}
       </label>)}
     </fieldset>}
     <div className={`upload-drop ${disabled ? "disabled" : ""}`} onDragOver={(event) => event.preventDefault()} onDrop={drop}>

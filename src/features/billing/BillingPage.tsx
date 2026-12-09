@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { PasswordSignIn } from "@/features/auth/PasswordSignIn";
+import { workspaceBillingHref, workspaceHref, workspaceId } from "@/features/workspace/workspaceScope";
 import { GoogleSignIn } from "@/features/auth/GoogleSignIn";
 import { authRouteStatus } from "@/features/auth/authRouteHelpers";
 import { useCreditBalanceNotice } from "@/features/credits/useCreditNotices";
@@ -42,32 +44,39 @@ function PaymentStatus({ reference }: { reference: string }) {
     prior.currentData?.status === "review_required";
   const payment = useGetBillingPaymentQuery(reference, { pollingInterval: finished ? 0 : 4_000 });
   const status = payment.currentData?.status;
+  const scope = payment.currentData?.workspaceId ?? "";
+  const user = useAppSelector((state) => state.auth.user);
+  const subscription = useGetBillingSubscriptionQuery(
+    !payment.isError && payment.currentData && user
+      ? scope ? { actor: user.id, workspaceId: scope } : user.id
+      : skipToken,
+    { refetchOnMountOrArgChange: true },
+  );
+  const plan = currentPlanName(subscription.isError ? undefined : subscription.currentData);
 
   useEffect(() => {
-    if (status === "paid") router.replace("/workspace");
-  }, [router, status]);
+    if (status === "paid" && !payment.isError) router.replace(workspaceHref(scope));
+  }, [router, status, scope, payment.isError]);
 
-  if (payment.isError) {
-    return <div>
+  return <>
+    {payment.isError ? <div>
       <p role="alert">We could not load this payment.</p>
       <button type="button" className="pricing-plan-action" onClick={() => void payment.refetch()}>
         Try again
       </button>
-    </div>;
-  }
-  if (status === "paid") {
-    return <p role="status">Payment confirmed. Opening your workspace…</p>;
-  }
-  if (status === "review_required") {
-    return <p role="status">
-      Paystack confirmed this payment, but it cannot be applied to the original billing cycle.
-      Contact support with reference <strong>{reference}</strong>.
-    </p>;
-  }
-  if (status === "superseded") {
-    return <p role="status">This checkout is closed. Start a new checkout.</p>;
-  }
-  return <p role="status">Waiting for Paystack to confirm your payment.</p>;
+    </div> : status === "paid" ? <p role="status">Payment confirmed. Opening your workspace…</p>
+      : status === "review_required" ? <p role="status">
+        Paystack confirmed this payment, but it cannot be applied to the original billing cycle.
+        Contact support with reference <strong>{reference}</strong>.
+      </p> : status === "superseded" ? <p role="status">This checkout is closed. Start a new checkout.</p>
+      : <>
+        {plan && <p>Current plan <strong>{plan}</strong></p>}
+        <p role="status">Waiting for Paystack to confirm your payment.</p>
+      </>}
+    {payment.currentData && !payment.isError && <p>
+      <Link href={workspaceBillingHref(scope)}>View billing</Link>
+    </p>}
+  </>;
 }
 
 export function UpgradeReview({ quote, onContinue }: {
@@ -94,14 +103,21 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   const search = useSearchParams();
   const status = authRouteStatus(auth);
   const topUp = !returning && search.get("topUp") === "1";
-  const owner = status === "authenticated" ? auth.user?.id : undefined;
+  const requestedScope = search.get("workspace");
+  const scope = workspaceId(requestedScope);
+  const validScope = requestedScope === null || (!!scope && search.getAll("workspace").length === 1);
+  const owner = status === "authenticated" && validScope ? auth.user?.id : undefined;
+  const explicitReference = search.get("reference") ?? search.get("trxref");
   const subscription = useGetBillingSubscriptionQuery(
-    !topUp && owner ? owner : skipToken,
+    owner && (!topUp || scope) && (!returning || !explicitReference)
+      ? scope ? { actor: owner, workspaceId: scope } : owner
+      : skipToken,
     { refetchOnMountOrArgChange: true },
   );
   const [startCheckout, checkout] = useStartCheckoutMutation();
   const [review, setReview] = useState<{
     generation: number;
+    scope: string;
     quote: BillingUpgradeQuote;
     authorizationUrl: string;
   }>();
@@ -109,7 +125,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   const selected = search.get("plan");
   const current = subscription.currentData;
   const profile = useGetProfileQuery(
-    !returning && !topUp && owner && current?.status === "active" ? owner : skipToken,
+    !scope && !returning && !topUp && owner && current?.status === "active" ? owner : skipToken,
     { refetchOnMountOrArgChange: true },
   );
   useCreditBalanceNotice(!profile.isFetching && !profile.isError
@@ -118,21 +134,20 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   const subscriptionPlan = isPaidPlan(current?.plan) ? current.plan : null;
   const plan = isPaidPlan(selected) ? selected : subscriptionPlan;
   const activePlan = current?.status === "active" ? subscriptionPlan : null;
-  const planName = currentPlanName(subscription.isError ? undefined : current);
   const upgrade = !!activePlan && !!plan && isHigherPaidPlan(activePlan, plan);
   const upgradeOptions = activePlan ? paidPlans.filter((target) =>
     isHigherPaidPlan(activePlan, target)) : [];
-  const currentReview = upgrade && review?.generation === auth.generation &&
+  const currentReview = upgrade && review?.generation === auth.generation && review.scope === scope &&
     review.quote.plan === plan && review.quote.fromPlan === activePlan ? review : undefined;
-  const reference = search.get("reference") ?? search.get("trxref") ?? current?.pendingReference;
-  const title = returning ? "Payment status" : topUp ? "Add credits" : "Billing";
+  const reference = explicitReference ?? current?.pendingReference;
+  const title = returning ? "Payment status" : topUp ? "Add credits" : scope ? "Workspace billing" : "Billing";
 
   async function openCheckout() {
     if (!owner || !plan || checkout.isLoading) return;
     const generation = auth.generation;
     setReview(undefined);
     setCheckoutMessage("");
-    const payment = await startCheckout(plan);
+    const payment = await startCheckout(scope ? { plan, workspaceId: scope } : plan);
     if (!payment.data || store.getState().auth.generation !== generation) return;
     const quote = payment.data.upgrade;
     if (quote) {
@@ -141,7 +156,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
         void subscription.refetch();
         return;
       }
-      setReview({ generation, quote, authorizationUrl: payment.data.authorizationUrl });
+      setReview({ generation, scope, quote, authorizationUrl: payment.data.authorizationUrl });
       return;
     }
     if (upgrade) {
@@ -174,17 +189,20 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
         <div>
           <p>{returning ? "Sign in to see your payment status." : "Sign in to continue to checkout."}</p>
           <GoogleSignIn />
+          <PasswordSignIn />
         </div>
       </section>}
-      {status === "authenticated" && returning && planName && <p>Current plan <strong>{planName}</strong></p>}
+      {status === "authenticated" && !validScope && <p role="alert">Choose a valid workspace.</p>}
       {status === "authenticated" && returning && isBillingReference(reference) &&
         <PaymentStatus reference={reference} />}
       {status === "authenticated" && returning && !isBillingReference(reference) &&
         <p role="alert">The payment reference is missing or invalid.</p>}
-      {status === "authenticated" && topUp && <CreditTopUpCheckout />}
-      {status === "authenticated" && !returning && !topUp && subscription.isError &&
-        <p role="alert">We could not load your subscription.</p>}
-      {status === "authenticated" && !returning && !topUp && current && <div>
+      {owner && topUp && (!scope || (current && !subscription.isError)) && <CreditTopUpCheckout workspaceId={scope} />}
+      {owner && !returning && subscription.isError &&
+        <p role="alert">{scope ? "You need workspace billing access to continue." : "We could not load your subscription."}</p>}
+      {owner && scope && !returning && !current && subscription.isFetching && <p role="status">Opening workspace billing…</p>}
+      {owner && !returning && !topUp && current && !subscription.isError && <div>
+        {scope && <p><Link href={workspaceBillingHref(scope, { topUp: "1" })}>Add workspace credits</Link></p>}
         {current.plan && <p>{plans[current.plan]} plan · {current.status}</p>}
         {current.periodStart && <p>Cycle started {dates.format(new Date(current.periodStart))}.</p>}
         {current.periodEnd && <p>Next payment due {dates.format(new Date(current.periodEnd))}.</p>}
@@ -200,7 +218,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
           </button>}
         {!upgrade && upgradeOptions.length > 0 && <p>
           {upgradeOptions.map((target) => <Link className="pricing-plan-action"
-            href={`/billing?plan=${target}`} key={target}>
+            href={workspaceBillingHref(scope, { plan: target })} key={target}>
             Upgrade to {plans[target]}
           </Link>)}
         </p>}
@@ -214,9 +232,9 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
           {checkout.error && "message" in checkout.error ? checkout.error.message : "Checkout is unavailable."}
         </p>}
       </div>}
-      <p><Link href={returning || topUp ? "/billing" : "/pricing"}>
-        {returning || topUp ? "View billing" : "View plans"}
-      </Link></p>
+      {!returning && <p><Link href={topUp ? workspaceBillingHref(scope) : scope ? workspaceHref(scope) : "/pricing"}>
+        {topUp ? "View billing" : scope ? "Back to workspace" : "View plans"}
+      </Link></p>}
     </main>
     <LandingFooter />
   </div>;

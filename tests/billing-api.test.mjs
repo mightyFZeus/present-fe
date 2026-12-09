@@ -268,3 +268,38 @@ test("an active plan shows the saved upgrade quote before continuing to Paystack
   review.props.onContinue();
   assert.deepEqual(destinations, [checkout.authorizationUrl]);
 });
+
+test("workspace billing checkout and Paystack return keep the workspace in scope", async (t) => {
+  const reference = "prezntly-topup-22222222-2222-4222-8222-222222222222";
+  const workspaceId = "33333333-3333-4333-8333-333333333333";
+  const path = "/v1/workspaces/" + workspaceId + "/billing";
+  const receipt = { reference, status: "paid", workspaceId };
+  const checkout = { reference, authorizationUrl: "https://checkout.paystack.com/test-workspace" };
+  const store = fixture(t, {
+    [path + "/subscription"]: { ...subscription, status: "active", plan: "pro" },
+    [path + "/top-up"]: checkout,
+    ["/v1/billing/payments/" + reference]: receipt,
+  });
+  const endpoints = billingApi.endpoints;
+  const plan = store.dispatch(endpoints.getBillingSubscription.initiate({ actor: owner, workspaceId }));
+  const payment = store.dispatch(endpoints.getBillingPayment.initiate(reference));
+  t.after(() => { plan.unsubscribe(); payment.unsubscribe(); });
+  assert.deepEqual(await payment.unwrap(), receipt);
+  assert.equal((await plan.unwrap()).plan, "pro");
+  assert.deepEqual(await store.dispatch(
+    endpoints.startCreditTopUp.initiate({ amountNaira: 1_000, workspaceId }),
+  ).unwrap(), checkout);
+
+  setNavigationContext({ pathname: "/billing/return", searchParams: new URLSearchParams({ reference }), params: {} });
+  t.after(() => setNavigationContext(null));
+  const effects = [];
+  const destinations = [];
+  t.mock.method(React, "useEffect", (effect) => effects.push(effect));
+  const router = { replace: (link) => destinations.push(link) };
+  const html = renderToStaticMarkup(React.createElement(AppRouterContext.Provider, { value: router },
+    React.createElement(Provider, { store }, React.createElement(BillingPage, { returning: true })),
+  ));
+  assert.ok(html.includes('href="/billing?workspace=' + workspaceId + '"'));
+  for (const effect of effects) effect();
+  assert.deepEqual(destinations, ["/workspace?workspace=" + workspaceId]);
+});

@@ -21,6 +21,7 @@ const creditNotices = load("../src/features/credits/useCreditNotices.ts");
 const { WorkspaceController } = load("../src/features/workspace/WorkspaceController.ts");
 const { Workspace } = load("../src/features/workspace/Workspace.tsx");
 const { PresentationLibrary } = load("../src/features/workspace/PresentationLibrary.tsx");
+const { SharedWorkspacePanel } = load("../src/features/workspace/SharedWorkspacePanel.tsx");
 const { SavedPresentations } = load("../src/features/workspace/SavedPresentations.tsx");
 const { SlideStage } = load("../src/features/workspace/SlideStage.tsx");
 const { UploadPanel } = load("../src/features/workspace/UploadPanel.tsx");
@@ -313,13 +314,14 @@ test("library upload stays in the library while the accepted deck prepares", asy
   const f = fixture(t, () => reply({ data: { ...deck(A), status: "queued" } }, 202));
   const original = { memo: React.useMemo, effect: React.useEffect, store: hooks.useAppStore,
     selector: hooks.useAppSelector, workspaces: workspaceQueries.useWorkspacesQuery,
-    credits: workspaceQueries.useMemberCreditsQuery };
+    credits: workspaceQueries.useMemberCreditsQuery, team: workspaceQueries.useWorkspaceTeamQuery };
   React.useMemo = (create) => create();
   React.useEffect = () => {};
   hooks.useAppStore = () => f.store;
   hooks.useAppSelector = (select) => select(f.store.getState());
   workspaceQueries.useWorkspacesQuery = () => ({ currentData: { workspaces: [] } });
   workspaceQueries.useMemberCreditsQuery = () => ({ currentData: { workspaceOnly: false, balances: [] } });
+  workspaceQueries.useWorkspaceTeamQuery = () => ({});
   let library;
   try {
     library = PresentationLibrary();
@@ -330,6 +332,7 @@ test("library upload stays in the library while the accepted deck prepares", asy
     hooks.useAppSelector = original.selector;
     workspaceQueries.useWorkspacesQuery = original.workspaces;
     workspaceQueries.useMemberCreditsQuery = original.credits;
+    workspaceQueries.useWorkspaceTeamQuery = original.team;
   }
   const saved = find(library, (node) => node.type === SavedPresentations);
   assert.equal(saved.props.onUploaded, undefined, "upload completion must not navigate");
@@ -372,6 +375,7 @@ test("an invite-created account defaults its library to its only active workspac
   t.mock.method(workspaceQueries, "useMemberCreditsQuery", () => ({
     currentData: { workspaceOnly: true, balances: [{ workspaceId: B, remainingCredits: 48 }] },
   }));
+  t.mock.method(workspaceQueries, "useWorkspaceTeamQuery", () => ({}));
   const library = PresentationLibrary();
   const saved = find(library, (node) => node.type === SavedPresentations);
   assert.equal(saved.props.scope, B);
@@ -433,4 +437,41 @@ test("separate workspace queries cannot reuse another scope's cached library", a
     .data.pages[0].presentations[0].id;
   assert.equal(cached(undefined), A);
   assert.equal(cached(B), B);
+});
+
+test("a workspace User sees rename only for their own decks and sees when a deck is preview only", async (t) => {
+  const presentations = [
+    { ...deck(A), canEdit: true, canPresent: true },
+    { ...deck(B), canEdit: false, canPresent: false },
+  ];
+  const f = fixture(t, () => reply({ data: { presentations, nextCursor: "" } }));
+  const controller = new WorkspaceController(f.store, B);
+  await f.store.dispatch(presentationsApi.endpoints.listPresentations.initiate(B)).unwrap();
+
+  const html = renderToStaticMarkup(React.createElement(Provider, { store: f.store },
+    React.createElement(SavedPresentations, { controller, scope: B, canManage: false, canUpload: true }),
+  ));
+  assert.match(html, /Rename Fictional A/);
+  assert.match(html, /Preview only/);
+  assert.doesNotMatch(html, /Rename Fictional B|Assign presenters|Delete Fictional/);
+});
+
+test("only the Super Admin can set an Admin's billing grant", (t) => {
+  const f = fixture(t);
+  const members = [{ id: B, name: "Team admin", role: "admin", manageBilling: false }];
+  function renderTeam(role, manageBilling) {
+    const team = { id: A, role, manageBilling, plan: "pro", seatLimit: 2, members, invites: [] };
+    return renderToStaticMarkup(React.createElement(Provider, { store: f.store },
+      React.createElement(SharedWorkspacePanel, { team, scope: A }),
+    ));
+  }
+
+  const owner = renderTeam("owner", true);
+  assert.match(owner, /Change role for Team admin/);
+  assert.match(owner, /Can manage billing/);
+  const admin = renderTeam("admin", false);
+  assert.match(admin, /Invite by email/);
+  assert.doesNotMatch(admin, /value="admin"|Can manage billing|Manage workspace billing|Change role for Team admin/);
+  assert.match(renderTeam("admin", true), /Manage workspace billing/);
+  assert.doesNotMatch(renderTeam("member", false), /Invite by email|Change role for|Manage workspace billing/);
 });

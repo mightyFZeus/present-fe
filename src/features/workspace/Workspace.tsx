@@ -23,7 +23,7 @@ import "./presenterPreview.css";
 
 export function Workspace({ presentationId, scope = "" }: { presentationId?: string; scope?: string } = {}) {
   const store = useAppStore();
-  const controller = useMemo(() => new WorkspaceController(store), [store]);
+  const controller = useMemo(() => new WorkspaceController(store, scope), [store, scope]);
   const view = useAppSelector(selectPresentation);
   useEffect(() => { installPresentationStore(store); }, [store]);
   const auth = useAppSelector((state) => state.auth);
@@ -80,6 +80,7 @@ export function Workspace({ presentationId, scope = "" }: { presentationId?: str
     }
   }, [store, id, selected, presentation, deleted]);
   const status = presentation?.status;
+  const canPresent = presentation?.canPresent !== false;
   const unavailable = !!presentationId && (!valid || deleted);
   const opening = !!presentationId && !unavailable && !selected;
   return <div className={`present-workspace ${view.active && selected ? "is-presenting" : ""}`}>
@@ -102,9 +103,11 @@ export function Workspace({ presentationId, scope = "" }: { presentationId?: str
         {!view.active && <PresenterPreview deck={presentation} slides={slides} controller={controller} />}
         <SlideList slides={slides} controller={controller} />
       </aside>
-        <PresentationFocus slides={slides} ready={presentation?.status === "ready" && slides.length > 0} workspace={controller}>
+        <PresentationFocus slides={slides} ready={canPresent && presentation?.status === "ready" && slides.length > 0} workspace={controller}>
           <SlideStage deck={presentation} slides={slides} loading={!!id && (metadata.isFetching && !presentation || presentation?.status === "ready" && slideQuery.isFetching && !slides.length)} error={!!metadata.error || !!slideQuery.error} retry={() => { if (presentation?.status === "ready") void slideQuery.refetch(); else void metadata.refetch(); }} controller={controller} />
-          <FollowingControls slides={slides} ready={presentation?.status === "ready" && slides.length > 0} controller={controller} />
+          {canPresent ? <FollowingControls slides={slides}
+            ready={presentation?.status === "ready" && slides.length > 0} controller={controller} /> :
+            <p className="supporting">Preview only. Ask a workspace admin to assign you this deck to present it.</p>}
           {selected && (!scope || scope === auth.user?.id) && <SessionTranscripts
             key={`${selected.id}:${auth.generation}`}
             presentationId={selected.id}

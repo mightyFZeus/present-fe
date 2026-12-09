@@ -9,6 +9,12 @@ export function workspaceHref(id = "", presentation = "") {
   return id ? `${path}?workspace=${encodeURIComponent(id)}` : path;
 }
 
+export function workspaceBillingHref(id: string, options: Record<string, string> = {}) {
+  const query = new URLSearchParams(options);
+  if (id) query.set("workspace", id);
+  return query.size ? "/billing?" + query.toString() : "/billing";
+}
+
 export function workspaceProfileHref(id = "") {
   return id ? "/profile?workspace=" + encodeURIComponent(id) : "/profile";
 }

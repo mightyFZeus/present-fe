@@ -9,7 +9,8 @@ import { WorkspaceHeader } from "./WorkspaceHeader";
 import { workspaceHref } from "./workspaceScope";
 import { SavedPresentations } from "./SavedPresentations";
 import { SharedWorkspacePanel, WorkspaceSwitcher } from "./SharedWorkspacePanel";
-import { memberWorkspaceScope, useMemberCreditsQuery, useWorkspacesQuery } from "./workspacesApi";
+import { managesWorkspace, memberWorkspaceScope, useMemberCreditsQuery,
+  useWorkspaceTeamQuery, useWorkspacesQuery } from "./workspacesApi";
 import "./workspace.css";
 
 export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
@@ -24,9 +25,17 @@ export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
   const options = query.currentData?.workspaces ?? [];
   const selected = options.find((option) => option.id === activeScope);
   const balance = memberCredits?.balances.find((entry) => entry.workspaceId === activeScope)?.remainingCredits;
-  const team = query.currentData?.owned;
-  const paused = !!activeScope && team?.id === activeScope && team.seatLimit === 0;
-  const controller = useMemo(() => new WorkspaceController(store), [store]);
+  const owned = query.currentData?.owned;
+  const teamQuery = useWorkspaceTeamQuery(
+    selected && selected.role !== "owner" ? selected.id : skipToken,
+    { refetchOnMountOrArgChange: true },
+  );
+  const team = personal || selected?.role === "owner" ? owned : teamQuery.currentData;
+  const teamRole = team?.role ?? selected?.role;
+  const manage = managesWorkspace(teamRole);
+  const activeMembers = team?.members.slice(0, team.seatLimit);
+  const paused = !!activeScope && owned?.id === activeScope && owned.seatLimit === 0;
+  const controller = useMemo(() => new WorkspaceController(store, activeScope), [store, activeScope]);
   useEffect(() => {
     controller.attach();
     controller.clearSelection();
@@ -39,7 +48,7 @@ export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
       <WorkspaceSwitcher scope={activeScope} workspaces={options} showPersonal={showPersonal} />
       {personal && team && team.seatLimit > 0 &&
         <p><a className="button secondary" href={workspaceHref(team.id)}>Upload and assign a deck</a></p>}
-      {selected?.role === "member" && <p aria-live="polite">
+      {selected && selected.role !== "owner" && <p aria-live="polite">
         {credits.isFetching ? "Loading workspace credits…" :
           balance == null ? "Workspace credit balance is unavailable." :
           <>Workspace credits remaining <strong>{formatCredits(balance)}</strong></>}
@@ -47,9 +56,10 @@ export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
       {(personal || selected) && <SavedPresentations
         controller={controller}
         scope={activeScope}
-        canManage={personal || selected?.role === "owner"}
-        canUpload={personal || (selected?.role === "owner" && !!team?.seatLimit)}
-        members={selected?.role === "owner" ? team?.members.slice(0, team.seatLimit) : undefined}
+        canManage={personal || manage}
+        canUpload={personal || ((manage || teamRole === "user") && !!team?.seatLimit)}
+        notifyOnCreditLimit={personal || selected?.role === "owner"}
+        members={manage && activeScope ? activeMembers : undefined}
       />}
       {activeScope && !selected && !paused && (query.isLoading || query.isFetching
         ? <p role="status">Opening workspace…</p>
@@ -60,7 +70,9 @@ export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
         memberCredits?.workspaceOnly && <p>{options.length ?
           "Choose a workspace to open your presentations." : "You have no active workspace."}</p>)}
       {query.error && !activeScope && <p role="status">Shared workspaces could not be loaded.</p>}
-      {team && (personal || team.id === activeScope) && <SharedWorkspacePanel team={team} />}
+      {teamQuery.isError && selected?.role !== "owner" && <p role="alert">Could not load workspace members.</p>}
+      {team && (personal || team.id === activeScope) &&
+        <SharedWorkspacePanel team={team} scope={activeScope} ownerName={selected?.name} />}
     </main>
   </div>;
 }

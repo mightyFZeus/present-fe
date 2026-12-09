@@ -8,6 +8,8 @@ export interface Presentation {
   createdAt: string;
   updatedAt: string;
   error?: string;
+  canEdit?: boolean;
+  canPresent?: boolean;
 }
 
 export type PresentationSummary = Omit<Presentation, "outline">;

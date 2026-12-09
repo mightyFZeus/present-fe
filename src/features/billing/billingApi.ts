@@ -1,4 +1,5 @@
-import { invalidResponse, isRecord } from "@/lib/api/responseHelpers";
+import { workspaceId as validWorkspaceId } from "@/features/workspace/workspaceScope";
+import { invalidResponse, isRecord, uuid } from "@/lib/api/responseHelpers";
 import { api } from "@/store/services/api";
 
 export const paidPlans = ["starter", "pro", "business"] as const;
@@ -54,6 +55,7 @@ export function currentPlanName(subscription: Subscription | undefined) {
 }
 
 interface Payment {
+  workspaceId?: string;
   reference: string;
   status: "pending" | "paid" | "superseded" | "review_required";
 }
@@ -94,17 +96,26 @@ function isSubscription(value: unknown): value is Subscription {
 }
 
 function isPayment(value: unknown, reference: string): value is Payment {
-  if (!isRecord(value) || value.reference !== reference) return false;
+  if (!isRecord(value) || value.reference !== reference ||
+      (value.workspaceId !== undefined &&
+        (typeof value.workspaceId !== "string" || !validWorkspaceId(value.workspaceId)))) return false;
   return value.status === "pending" || value.status === "paid" ||
     value.status === "superseded" || value.status === "review_required";
 }
 
+type SubscriptionQuery = string | { actor: string; workspaceId: string };
+
+function billingPath(workspaceId?: string) {
+  return workspaceId ? "/v1/workspaces/" + uuid(workspaceId) + "/billing" : "/v1/billing";
+}
+
 export const billingApi = api.injectEndpoints({
   endpoints: (build) => ({
-    startCheckout: build.mutation<Checkout, PaidPlan>({
-      async queryFn(plan, _api, _options, baseQuery) {
+    startCheckout: build.mutation<Checkout, PaidPlan | { plan: PaidPlan; workspaceId: string }>({
+      async queryFn(args, _api, _options, baseQuery) {
+        const { plan, workspaceId } = typeof args === "string" ? { plan: args, workspaceId: undefined } : args;
         const result = await baseQuery({
-          url: "/v1/billing/checkout",
+          url: billingPath(workspaceId) + "/checkout",
           method: "POST",
           data: { plan },
         });
@@ -113,10 +124,11 @@ export const billingApi = api.injectEndpoints({
         return isCheckout(checkout) ? { data: checkout } : { error: invalidResponse() };
       },
     }),
-    startCreditTopUp: build.mutation<Checkout, number>({
-      async queryFn(amountNaira, _api, _options, baseQuery) {
+    startCreditTopUp: build.mutation<Checkout, number | { amountNaira: number; workspaceId: string }>({
+      async queryFn(args, _api, _options, baseQuery) {
+        const { amountNaira, workspaceId } = typeof args === "number" ? { amountNaira: args, workspaceId: undefined } : args;
         const result = await baseQuery({
-          url: "/v1/billing/top-up",
+          url: billingPath(workspaceId) + "/top-up",
           method: "POST",
           data: { amountNaira },
         });
@@ -128,9 +140,10 @@ export const billingApi = api.injectEndpoints({
           : { error: invalidResponse() };
       },
     }),
-    getBillingSubscription: build.query<Subscription, string>({
-      async queryFn(_owner, _api, _options, baseQuery) {
-        const result = await baseQuery({ url: "/v1/billing/subscription" });
+    getBillingSubscription: build.query<Subscription, SubscriptionQuery>({
+      async queryFn(args, _api, _options, baseQuery) {
+        const workspaceId = typeof args === "string" ? undefined : args.workspaceId;
+        const result = await baseQuery({ url: billingPath(workspaceId) + "/subscription" });
         if (result.error) return { error: result.error };
         const subscription = result.data;
         return isSubscription(subscription) ? { data: subscription } : { error: invalidResponse() };

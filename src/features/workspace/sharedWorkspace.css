@@ -126,3 +126,43 @@
   outline: 2px solid currentColor;
   outline-offset: -3px;
 }
+
+.shared-invite-form select {
+  min-height: 2.65rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.shared-invite-form .workspace-billing-permission {
+  display: flex;
+  align-items: center;
+}
+
+.shared-invite-form .workspace-billing-permission input {
+  min-height: auto;
+}
+
+.workspace-role-description {
+  flex-basis: 100%;
+}
+
+.workspace-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.workspace-plan-name {
+  text-transform: capitalize;
+}
+
+@media (max-width: 640px) {
+  .shared-member-list li {
+    flex-wrap: wrap;
+  }
+}

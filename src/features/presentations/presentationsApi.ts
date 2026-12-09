@@ -23,8 +23,9 @@ export const presentationsApi = api.injectEndpoints({
       },
       providesTags: [{ type: "Presentations", id: "LIST" }],
     }),
-    renamePresentation: build.mutation<Presentation, { presentationId: string; filename: string }>({
-      query: ({ presentationId, filename }) => ({
+    renamePresentation: build.mutation<Presentation, { presentationId: string; filename: string; workspaceId?: string }>({
+      query: ({ presentationId, filename, workspaceId }) => ({
+        workspaceId,
         url: presentationPath(presentationId),
         method: "PATCH",
         data: { filename },
@@ -34,15 +35,37 @@ export const presentationsApi = api.injectEndpoints({
         { type: "Presentations", id: presentationId },
       ],
     }),
-    deletePresentation: build.mutation<null, string>({
-      query: (id) => ({
-        url: presentationPath(id),
+    deletePresentation: build.mutation<null, PresentationQuery>({
+      query: (args) => ({
+        url: presentationPath(scopedPresentation(args).id),
+        workspaceId: typeof args === "string" ? undefined : args.workspaceId,
         method: "DELETE",
         expectNoContent: true,
       }),
-      invalidatesTags: (_result, error, id) => error ? [] : [
+      invalidatesTags: (_result, error, args) => error ? [] : [
         { type: "Presentations", id: "LIST" },
+        { type: "Presentations", id: scopedPresentation(args).id },
+      ],
+    }),
+    presenterAssignments: build.query<{ memberIds: string[] }, { id: string; workspaceId: string }>({
+      query: ({ id, workspaceId }) => ({
+        url: presentationPath(id) + "/assignments",
+        workspaceId,
+      }),
+      providesTags: (_result, _error, { id }) => [{ type: "Presentations", id }],
+      keepUnusedDataFor: 0,
+    }),
+    updatePresenterAssignments: build.mutation<null, { id: string; workspaceId: string; memberIds: string[] }>({
+      query: ({ id, workspaceId, memberIds }) => ({
+        url: presentationPath(id) + "/assignments",
+        method: "PUT",
+        workspaceId,
+        data: { memberIds },
+        expectNoContent: true,
+      }),
+      invalidatesTags: (_result, error, { id }) => error ? [] : [
         { type: "Presentations", id },
+        { type: "Presentations", id: "LIST" },
       ],
     }),
     getPresentation: build.query<Presentation, PresentationQuery>({
@@ -84,6 +107,8 @@ export const presentationsApi = api.injectEndpoints({
 export const {
   useListPresentationsInfiniteQuery,
   useGetPresentationQuery,
+  usePresenterAssignmentsQuery,
+  useUpdatePresenterAssignmentsMutation,
   useGetPresentationSlidesQuery,
   useRetrievePresentationMutation,
   useProposePresentationMutation,

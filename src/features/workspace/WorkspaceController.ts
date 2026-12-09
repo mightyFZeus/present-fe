@@ -27,7 +27,7 @@ export class WorkspaceController {
   private uploadTask?: { abort(): void };
   private unbind?: () => void;
   private mutations = new Map<string, { abort(): void }>();
-  constructor(private store: AppStore) {
+  constructor(private store: AppStore, private workspaceId?: string) {
     this.assets = new SlideAssets(store); this.capture = new CaptureController(store); this.bridge = new StateBridge(store);
   }
   private hidden = () => { if (document.hidden && ["connecting", "permission", "listening"].includes(this.store.getState().workspace.mic.status)) this.capture.hold("Following paused while this tab is hidden.", true); };
@@ -72,7 +72,7 @@ export class WorkspaceController {
     this.slides = [];
     this.bridge.setSlides([]);
     this.store.dispatch(liveReset());
-    const cached = presentationsApi.endpoints.getPresentation.select(presentationQueryId(presentation.id))(this.store.getState()).data;
+    const cached = presentationsApi.endpoints.getPresentation.select(presentationQueryId(presentation.id, this.workspaceId))(this.store.getState()).data;
     const label = latestPresentationLabel(presentation, cached, change && !("deleted" in change) ? change : undefined);
     this.store.dispatch(deckSelected({
       id: presentation.id,
@@ -82,17 +82,18 @@ export class WorkspaceController {
   }
 
   async renameSaved(id: string, filename: string) {
-    const scope = currentWorkspaceId() || undefined;
+    const scope = (this.workspaceId ?? currentWorkspaceId()) || undefined;
     const { generation, requestId } = this.beginSavedMutation(id, "rename");
     const task = this.store.dispatch(presentationsApi.endpoints.renamePresentation.initiate({
       presentationId: id,
       filename,
+      workspaceId: scope,
     }));
     this.mutations.set(id, task);
     try {
       const presentation = await task.unwrap();
       if (this.store.getState().auth.generation === generation) {
-        void this.store.dispatch(presentationsApi.util.upsertQueryData("getPresentation", id, presentation));
+        void this.store.dispatch(presentationsApi.util.upsertQueryData("getPresentation", presentationQueryId(id, scope), presentation));
         this.store.dispatch(presentationsApi.util.updateQueryData("listPresentations", scope, (draft) => {
           for (const page of draft.pages) {
             const saved = page.presentations.find((row) => row.id === id);
@@ -117,9 +118,9 @@ export class WorkspaceController {
   }
 
   async deleteSaved(id: string) {
-    const scope = currentWorkspaceId() || undefined;
+    const scope = (this.workspaceId ?? currentWorkspaceId()) || undefined;
     const { generation, requestId } = this.beginSavedMutation(id, "delete");
-    const task = this.store.dispatch(presentationsApi.endpoints.deletePresentation.initiate(id));
+    const task = this.store.dispatch(presentationsApi.endpoints.deletePresentation.initiate(presentationQueryId(id, scope)));
     this.mutations.set(id, task);
     try {
       await task.unwrap();
@@ -242,7 +243,7 @@ export class WorkspaceController {
     this.cancelUpload(); this.capture.hold();
     this.store.dispatch(uploadStarted());
     const state = this.store.getState(); const intent = state.workspace.upload.intent; const auth = state.auth.generation;
-    const task = uploadPresentation(this.store, file, memberIds); this.uploadTask = task;
+    const task = uploadPresentation(this.store, file, memberIds, this.workspaceId); this.uploadTask = task;
     const current = () => this.store.getState().auth.generation === auth && this.store.getState().workspace.upload.intent === intent;
     try {
       const presentation = await task.unwrap();

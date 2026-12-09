@@ -7,7 +7,7 @@ const minimumNaira = 1_000;
 const nairaPerCredit = 10;
 const amount = new Intl.NumberFormat("en-NG", { maximumFractionDigits: 1 });
 
-export function CreditTopUpCheckout() {
+export function CreditTopUpCheckout({ workspaceId = "" }: { workspaceId?: string } = {}) {
   const [input, setInput] = useState(String(minimumNaira));
   const [startTopUp, checkout] = useStartCreditTopUpMutation();
   const naira = Number(input);
@@ -16,7 +16,7 @@ export function CreditTopUpCheckout() {
   async function openCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!validAmount || checkout.isLoading) return;
-    const payment = await startTopUp(naira);
+    const payment = await startTopUp(workspaceId ? { amountNaira: naira, workspaceId } : naira);
     if ("data" in payment && payment.data) {
       window.location.assign(payment.data.authorizationUrl);
     }

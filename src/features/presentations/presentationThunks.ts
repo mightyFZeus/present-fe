@@ -1,4 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { currentWorkspaceId } from "@/features/workspace/workspaceScope";
 import type { AppStore } from "@/store/store";
 import type { ApiThunkConfig } from "@/lib/api/thunkTypes";
 import { creditPreparationsObserved } from "@/features/credits/creditNoticeSlice";
@@ -9,8 +10,8 @@ import { presentationsApi } from "./presentationsApi";
 import type { AssetResource, Presentation } from "./presentationTypes";
 
 const uploadRequest = createAsyncThunk<
-  Presentation, { uploadId: string; memberIds?: string[] }, ApiThunkConfig
->("presentations/upload", async ({ uploadId, memberIds }, context) => {
+  Presentation, { uploadId: string; memberIds?: string[]; workspaceId: string }, ApiThunkConfig
+>("presentations/upload", async ({ uploadId, memberIds, workspaceId }, context) => {
   const file = context.extra.takeFile(uploadId);
   if (!file || file.size > 20 * 1024 * 1024 ||
       !/\.(pdf|pptx)$/i.test(file.name) || new TextEncoder().encode(file.name).length > 255) {
@@ -25,17 +26,19 @@ const uploadRequest = createAsyncThunk<
     method: "POST",
     data,
     timeoutMs: 110_000,
+    workspaceId,
   }, context);
   if (result.error) return context.rejectWithValue(result.error);
   const presentation = unwrapData<Presentation>(result.data);
   if (!presentation) return context.rejectWithValue(invalidResponse());
-  context.dispatch(creditPreparationsObserved([presentation]));
+  const actor = context.extra.auth().user?.id;
+  if (!workspaceId || workspaceId === actor) context.dispatch(creditPreparationsObserved([presentation]));
   context.dispatch(presentationsApi.util.invalidateTags([{ type: "Presentations", id: "LIST" }]));
   return presentation;
 });
 
-export function uploadPresentation(store: AppStore, file: File, memberIds?: string[]) {
-  return store.dispatch(uploadRequest({ uploadId: store.resources.putFile(file), memberIds }));
+export function uploadPresentation(store: AppStore, file: File, memberIds?: string[], workspaceId = currentWorkspaceId()) {
+  return store.dispatch(uploadRequest({ uploadId: store.resources.putFile(file), memberIds, workspaceId }));
 }
 
 function assetThunk(name: string, path: (args: { presentationId: string; slideId?: string }) => string) {
