@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AuthGate } from "@/features/auth/AuthGate";
+import { workspaceId } from "@/features/workspace/workspaceScope";
 import { PresentationLibrary } from "@/features/workspace/PresentationLibrary";
 
 export const metadata: Metadata = {
@@ -8,6 +9,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function WorkspacePage() {
-  return <AuthGate><PresentationLibrary /></AuthGate>;
+export default async function WorkspacePage({ searchParams }: {
+  searchParams: Promise<{ workspace?: string | string[] }>;
+}) {
+  const scope = workspaceId((await searchParams).workspace);
+  return <AuthGate><PresentationLibrary scope={scope} /></AuthGate>;
 }

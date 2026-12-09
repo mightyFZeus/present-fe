@@ -16,6 +16,8 @@ const { sessionEstablished, sessionCleared } = load("../src/features/auth/authSl
 const queries = load("../src/features/presentations/presentationsApi.ts");
 const { presentationsApi } = queries;
 const hooks = load("../src/store/hooks.ts");
+const workspaceQueries = load("../src/features/workspace/workspacesApi.ts");
+const creditNotices = load("../src/features/credits/useCreditNotices.ts");
 const { WorkspaceController } = load("../src/features/workspace/WorkspaceController.ts");
 const { Workspace } = load("../src/features/workspace/Workspace.tsx");
 const { PresentationLibrary } = load("../src/features/workspace/PresentationLibrary.tsx");
@@ -111,8 +113,9 @@ function presenter(t, f) {
 }
 
 test("workspace and dynamic presenter pages are distinct protected routes with awaited canonical params", async () => {
-  const libraryPage = load("../src/app/workspace/page.tsx").default();
+  const libraryPage = await load("../src/app/workspace/page.tsx").default({ searchParams: Promise.resolve({ workspace: B }) });
   assert.equal(libraryPage.props.children.type, PresentationLibrary);
+  assert.equal(libraryPage.props.children.props.scope, B);
   const page = load("../src/app/workspace/[presentationId]/page.tsx").default;
   const presentation = await page({ params: Promise.resolve({ presentationId: A.toUpperCase() }) });
   assert.equal(presentation.props.children.type, Workspace);
@@ -271,13 +274,14 @@ test("auth reset fences a CRUD response even after its owning route detached", a
 });
 
 function uploadControl(f, controller, completed) {
-  const original = { ref: React.useRef, effect: React.useEffect, store: hooks.useAppStore, selector: hooks.useAppSelector };
+  const original = { state: React.useState, ref: React.useRef, effect: React.useEffect, store: hooks.useAppStore, selector: hooks.useAppSelector };
   const cleanups = [];
+  React.useState = (initial) => [initial, () => {}];
   React.useRef = (initial) => ({ current: initial });
   React.useEffect = (effect) => { const cleanup = effect(); if (cleanup) cleanups.push(cleanup); };
   hooks.useAppStore = () => f.store; hooks.useAppSelector = (select) => select(f.store.getState());
   const tree = UploadPanel({ controller, library: true, onUploaded: completed });
-  React.useRef = original.ref; React.useEffect = original.effect;
+  React.useState = original.state; React.useRef = original.ref; React.useEffect = original.effect;
   hooks.useAppStore = original.store; hooks.useAppSelector = original.selector;
   return {
     choose() { find(tree, (node) => node.type === "input").props.onChange({ currentTarget: { files: [new File(["%PDF"], "Fictional.pdf", { type: "application/pdf" })], value: "" } }); },
@@ -307,10 +311,15 @@ test("upload handoff routes only accepted current success, never failures or lat
 
 test("library upload stays in the library while the accepted deck prepares", async (t) => {
   const f = fixture(t, () => reply({ data: { ...deck(A), status: "queued" } }, 202));
-  const original = { memo: React.useMemo, effect: React.useEffect, store: hooks.useAppStore };
+  const original = { memo: React.useMemo, effect: React.useEffect, store: hooks.useAppStore,
+    selector: hooks.useAppSelector, workspaces: workspaceQueries.useWorkspacesQuery,
+    credits: workspaceQueries.useMemberCreditsQuery };
   React.useMemo = (create) => create();
   React.useEffect = () => {};
   hooks.useAppStore = () => f.store;
+  hooks.useAppSelector = (select) => select(f.store.getState());
+  workspaceQueries.useWorkspacesQuery = () => ({ currentData: { workspaces: [] } });
+  workspaceQueries.useMemberCreditsQuery = () => ({ currentData: { workspaceOnly: false, balances: [] } });
   let library;
   try {
     library = PresentationLibrary();
@@ -318,6 +327,9 @@ test("library upload stays in the library while the accepted deck prepares", asy
     React.useMemo = original.memo;
     React.useEffect = original.effect;
     hooks.useAppStore = original.store;
+    hooks.useAppSelector = original.selector;
+    workspaceQueries.useWorkspacesQuery = original.workspaces;
+    workspaceQueries.useMemberCreditsQuery = original.credits;
   }
   const saved = find(library, (node) => node.type === SavedPresentations);
   assert.equal(saved.props.onUploaded, undefined, "upload completion must not navigate");
@@ -330,4 +342,95 @@ test("library upload stays in the library while the accepted deck prepares", asy
   await until(() => f.store.getState().workspace.upload.status !== "uploading");
   assert.equal(f.store.getState().workspace.deck.id, A);
   assert.equal(f.calls.length, 1, "only the upload request runs, without presenter data requests");
+});
+
+
+test("shared workspace member can open assigned decks without upload or admin controls", async (t) => {
+  const noticesEnabled = [];
+  t.mock.method(creditNotices, "usePreparationCreditNotice", (_presentations, enabled) => {
+    noticesEnabled.push(enabled);
+  });
+  const f = fixture(t, () => reply({ data: { presentations: [deck()], nextCursor: "" } }));
+  const controller = new WorkspaceController(f.store);
+  await f.store.dispatch(presentationsApi.endpoints.listPresentations.initiate(B)).unwrap();
+  const html = renderToStaticMarkup(React.createElement(Provider, { store: f.store },
+    React.createElement(SavedPresentations, { controller, scope: B, canManage: false })));
+  assert.ok(html.includes(`href="/workspace/${A}?workspace=${B}"`));
+  assert.deepEqual(noticesEnabled, [false]);
+  assert.doesNotMatch(html, /Upload presentation|Rename Fictional|Delete Fictional|Select all shown/);
+});
+
+test("an invite-created account defaults its library to its only active workspace", (t) => {
+  const f = fixture(t);
+  t.mock.method(React, "useMemo", (create) => create());
+  t.mock.method(React, "useEffect", () => {});
+  t.mock.method(hooks, "useAppStore", () => f.store);
+  t.mock.method(hooks, "useAppSelector", (select) => select(f.store.getState()));
+  t.mock.method(workspaceQueries, "useWorkspacesQuery", () => ({
+    currentData: { workspaces: [{ id: B, name: "Team", role: "member" }] },
+  }));
+  t.mock.method(workspaceQueries, "useMemberCreditsQuery", () => ({
+    currentData: { workspaceOnly: true, balances: [{ workspaceId: B, remainingCredits: 48 }] },
+  }));
+  const library = PresentationLibrary();
+  const saved = find(library, (node) => node.type === SavedPresentations);
+  assert.equal(saved.props.scope, B);
+  assert.equal(saved.props.canUpload, false);
+  assert.equal(saved.props.canManage, false);
+  assert.equal(find(library, (node) => node.props?.showPersonal === false)?.props.scope, B);
+});
+
+test("owners can find shared deck assignment from Personal and in the upload form", (t) => {
+  const f = fixture(t);
+  const member = { id: B, name: "Team presenter", email: "presenter@example.test" };
+  const team = { id: A, seatLimit: 2, members: [member], invites: [] };
+  t.mock.method(workspaceQueries, "useWorkspacesQuery", () => ({
+    currentData: { workspaces: [{ id: A, name: "Team", role: "owner" }], owned: team },
+  }));
+  t.mock.method(workspaceQueries, "useMemberCreditsQuery", () => ({
+    currentData: { workspaceOnly: false, balances: [] },
+  }));
+  const renderLibrary = (scope) => renderToStaticMarkup(React.createElement(Provider, { store: f.store },
+    React.createElement(PresentationLibrary, { scope }),
+  ));
+
+  const personal = renderLibrary("");
+  assert.match(personal, /href="\/workspace\?workspace=[^"]+">Upload and assign a deck/);
+  assert.doesNotMatch(personal, /Assign this deck to members/);
+
+  const shared = renderLibrary(A);
+  assert.match(shared, /Upload and assign<\/button>/);
+  assert.match(shared, /<legend>Assign this deck to members<\/legend>/);
+  assert.match(shared, /Team presenter/);
+});
+
+test("shared upload carries the selected member IDs and workspace header", async (t) => {
+  const f = fixture(t, () => reply({ data: { ...deck(), status: "queued" } }, 202));
+  const controller = new WorkspaceController(f.store);
+  controller.attach();
+  t.after(() => controller.detach());
+  const previous = globalThis.window;
+  globalThis.window = {
+    location: new URL(`https://prezntly.xyz/workspace?workspace=${A}`),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  t.after(() => { globalThis.window = previous; });
+  await controller.upload(new File(["%PDF"], "Fictional.pdf", { type: "application/pdf" }), [B]);
+  assert.equal(f.calls[0].headers.get("X-Workspace-ID"), A);
+  assert.equal(f.calls[0].data.get("memberIds"), JSON.stringify([B]));
+});
+
+
+test("separate workspace queries cannot reuse another scope's cached library", async (t) => {
+  const f = fixture(t, (config) => reply({
+    data: { presentations: [config.headers.get("X-Workspace-ID") ? deck(B) : deck(A)], nextCursor: "" },
+  }));
+  for (const scope of [undefined, B]) {
+    await f.store.dispatch(presentationsApi.endpoints.listPresentations.initiate(scope)).unwrap();
+  }
+  const cached = (scope) => presentationsApi.endpoints.listPresentations.select(scope)(f.store.getState())
+    .data.pages[0].presentations[0].id;
+  assert.equal(cached(undefined), A);
+  assert.equal(cached(B), B);
 });

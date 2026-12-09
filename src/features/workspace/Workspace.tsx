@@ -4,6 +4,7 @@ import Link from "next/link";
 import { presentationsApi, useGetPresentationQuery, useGetPresentationSlidesQuery } from "@/features/presentations/presentationsApi";
 import { useAppSelector, useAppStore } from "@/store/hooks";
 import { usePreparationCreditNotice } from "@/features/credits/useCreditNotices";
+import { presentationQueryId, workspaceHref } from "./workspaceScope";
 import { WorkspaceController } from "./WorkspaceController";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { orderedSlides } from "./navigationHelpers";
@@ -20,7 +21,7 @@ import { installPresentationStore } from "./presentationStore";
 import "./workspace.css";
 import "./presenterPreview.css";
 
-export function Workspace({ presentationId }: { presentationId?: string } = {}) {
+export function Workspace({ presentationId, scope = "" }: { presentationId?: string; scope?: string } = {}) {
   const store = useAppStore();
   const controller = useMemo(() => new WorkspaceController(store), [store]);
   const view = useAppSelector(selectPresentation);
@@ -32,17 +33,17 @@ export function Workspace({ presentationId }: { presentationId?: string } = {}) 
   const valid = isPresentationId(id);
   const deleted = !!w.savedChanges[id] && "deleted" in w.savedChanges[id];
   const selected = w.deck?.id === id ? w.deck : null;
-  const cached = useAppSelector((state) => valid ? presentationsApi.endpoints.getPresentation.select(id)(state).data : undefined);
+  const cached = useAppSelector((state) => valid ? presentationsApi.endpoints.getPresentation.select(presentationQueryId(id, scope))(state).data : undefined);
   const preparing = cached?.status === "queued" || cached?.status === "processing";
-  const metadata = useGetPresentationQuery(id, {
+  const metadata = useGetPresentationQuery(presentationQueryId(id, scope), {
     skip: !auth.accessToken || !valid || deleted,
     pollingInterval: preparing ? 1500 : 0,
     refetchOnMountOrArgChange: true,
   });
   const presentation = metadata.currentData;
   const observed = useMemo(() => presentation && !deleted ? [presentation] : [], [presentation, deleted]);
-  usePreparationCreditNotice(observed);
-  const slideQuery = useGetPresentationSlidesQuery(id, {
+  usePreparationCreditNotice(observed, !scope || scope === auth.user?.id);
+  const slideQuery = useGetPresentationSlidesQuery(presentationQueryId(id, scope), {
     skip: !auth.accessToken || !valid || deleted || presentation?.status !== "ready",
   });
   const slides = useMemo(() => orderedSlides(slideQuery.currentData ?? []), [slideQuery.currentData]);
@@ -54,7 +55,7 @@ export function Workspace({ presentationId }: { presentationId?: string } = {}) 
     const change = state.workspace.savedChanges[routeId];
     if (change && "deleted" in change) return () => controller.detach(true);
     if (state.workspace.deck?.id !== routeId) {
-      const saved = presentationsApi.endpoints.getPresentation.select(routeId)(state).data;
+      const saved = presentationsApi.endpoints.getPresentation.select(presentationQueryId(routeId, scope))(state).data;
       controller.openSaved({
         id: routeId,
         filename: saved?.filename ?? "Opening presentation…",
@@ -67,7 +68,7 @@ export function Workspace({ presentationId }: { presentationId?: string } = {}) 
       controller.leavePresentation(routeId, intent, generation);
       controller.detach(true);
     };
-  }, [controller, store, routeId, auth.generation, deleted]);
+  }, [controller, store, routeId, auth.generation, deleted, scope]);
   useEffect(() => {
     if (!deleted && selected && presentation?.id === id && presentation.status === "ready" && slides.length) {
       controller.setSlides(id, slides, w.deckIntent);
@@ -83,11 +84,11 @@ export function Workspace({ presentationId }: { presentationId?: string } = {}) 
   const opening = !!presentationId && !unavailable && !selected;
   return <div className={`present-workspace ${view.active && selected ? "is-presenting" : ""}`}>
     <a className="skip-link" href="#presentation-stage">Skip to presentation</a>
-    <WorkspaceHeader presenter />
+    <WorkspaceHeader presenter scope={scope} />
     {unavailable ? <main className="presentation-unavailable">
       <h1>Presentation unavailable</h1>
       <p>{deleted ? "This saved presentation was deleted." : "This presentation link is invalid."}</p>
-      <Link href="/workspace" className="button secondary">Back to workspace</Link>
+      <Link href={workspaceHref(scope)} className="button secondary">Back to workspace</Link>
     </main> : opening ? <main className="presentation-opening" role="status">Opening your presentation…</main> :
       <main className="workspace-body"><aside className="deck-sidebar" aria-label="Presentation setup">
         <div className="rail-heading"><span className="eyebrow">Current presentation</span><h2>Slides</h2></div>
@@ -104,7 +105,7 @@ export function Workspace({ presentationId }: { presentationId?: string } = {}) 
         <PresentationFocus slides={slides} ready={presentation?.status === "ready" && slides.length > 0} workspace={controller}>
           <SlideStage deck={presentation} slides={slides} loading={!!id && (metadata.isFetching && !presentation || presentation?.status === "ready" && slideQuery.isFetching && !slides.length)} error={!!metadata.error || !!slideQuery.error} retry={() => { if (presentation?.status === "ready") void slideQuery.refetch(); else void metadata.refetch(); }} controller={controller} />
           <FollowingControls slides={slides} ready={presentation?.status === "ready" && slides.length > 0} controller={controller} />
-          {selected && <SessionTranscripts
+          {selected && (!scope || scope === auth.user?.id) && <SessionTranscripts
             key={`${selected.id}:${auth.generation}`}
             presentationId={selected.id}
             presenting={view.active}

@@ -170,3 +170,45 @@ export const logout = () => (dispatch: AppDispatch, getState: AppStore["getState
     }));
   });
 };
+
+type PasswordCredentials = { email: string; password: string };
+export type WorkspaceInviteCredentials = {
+  token: string;
+  email: string;
+  temporaryPassword: string;
+};
+type InviteRegistration = WorkspaceInviteCredentials & { password: string };
+
+// The sign-in request holds credentials in a closure. Redux only receives
+// sanitized state transitions and the same session payload as Google sign-in.
+export async function signInWithPassword(
+  store: AppStore,
+  credentials: PasswordCredentials | InviteRegistration,
+) {
+  store.dispatch(signInStarted());
+  const { generation, loginAttempt: attempt } = store.getState().auth;
+  const current = () => store.resources.isCurrent(generation) &&
+    store.getState().auth.loginAttempt === attempt;
+  const registration = "token" in credentials;
+  const result = await orderedCookieRequest(store.resources.origin, async () => {
+    if (!current()) return { error: { status: "STALE_SESSION" as const, message: "The sign-in was superseded." } };
+    return request({
+      url: registration ? "/v1/users/auth/invite" : "/v1/users/auth/password",
+      method: "POST",
+      data: credentials,
+      authenticated: false,
+      cookieSession: true,
+    }, { dispatch: store.dispatch, extra: store.resources, signal: new AbortController().signal });
+  }).catch(cookieCoordinationError);
+  if (!current()) return { error: "The sign-in was superseded." };
+  const data = result.error ? undefined : unwrapData(result.data);
+  const session = readSession(data);
+  const owner = isRecord(data) && typeof data.workspaceId === "string" ? data.workspaceId : undefined;
+  if (!session || (registration && !owner)) {
+    const message = result.error?.message ?? "The backend returned an invalid session.";
+    store.dispatch(signInFailed({ generation, attempt, message }));
+    return { error: message };
+  }
+  store.dispatch(sessionEstablished({ generation, attempt, ...session }));
+  return { workspaceId: owner };
+}

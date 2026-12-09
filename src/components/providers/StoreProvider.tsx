@@ -8,7 +8,11 @@ import { CreditNoticeDialog } from "@/features/credits/CreditNoticeDialog";
 import { AuthSessionController } from "@/features/auth/AuthSessionController";
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(makeStore);
+  const [{ store, serverState }] = useState(() => {
+    const store = makeStore();
+    // A suspended page can hydrate after browser session restoration updates the store.
+    return { store, serverState: store.getState() };
+  });
   useEffect(() => {
     const unsubscribe = setupListeners(store.dispatch);
     const session = new AuthSessionController(store);
@@ -18,7 +22,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       session.detach();
     };
   }, [store]);
-  return <Provider store={store}>
+  return <Provider store={store} serverState={serverState}>
     {children}
     <CreditNoticeDialog />
   </Provider>;

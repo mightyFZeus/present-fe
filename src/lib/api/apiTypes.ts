@@ -12,6 +12,7 @@ export interface AxiosQueryArgs {
   method?: Method;
   data?: unknown;
   authenticated?: boolean;
+  workspaceId?: string;
   /** Only the fixed browser-auth endpoints may include cookies. */
   cookieSession?: boolean;
   timeoutMs?: number;

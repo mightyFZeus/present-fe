@@ -7,7 +7,9 @@ import { presentationsApi, useListPresentationsInfiniteQuery } from "@/features/
 import type { PresentationSummary } from "@/features/presentations/presentationTypes";
 import { useAppSelector, useAppStore } from "@/store/hooks";
 import { usePreparationCreditNotice } from "@/features/credits/useCreditNotices";
-import { presentationHref, visibleSavedPresentations } from "./libraryHelpers";
+import { visibleSavedPresentations } from "./libraryHelpers";
+import { workspaceHref } from "./workspaceScope";
+import type { WorkspaceMember } from "./workspacesApi";
 import { UploadPanel } from "./UploadPanel";
 import { DeckPreparationMark } from "./DeckPreparationMark";
 import type { WorkspaceController } from "./WorkspaceController";
@@ -38,12 +40,16 @@ function SavedPresentationCard({
   controller,
   selected,
   selectionLocked,
+  scope,
+  canManage,
   onSelect,
 }: {
   presentation: PresentationSummary;
   controller: WorkspaceController;
   selected: boolean;
   selectionLocked: boolean;
+  scope: string;
+  canManage: boolean;
   onSelect(id: string, selected: boolean): void;
 }) {
   const activeMutation = useAppSelector((state) => state.workspace.savedPending[presentation.id]);
@@ -145,7 +151,7 @@ function SavedPresentationCard({
   </>;
 
   return <li ref={row} className={`saved-presentation${selected ? " is-selected" : ""}`}>
-    {mode === "view" && <label className="saved-select">
+    {canManage && mode === "view" && <label className="saved-select">
       <input
         type="checkbox"
         aria-label={`Select ${presentation.filename}`}
@@ -201,7 +207,7 @@ function SavedPresentationCard({
       {preparing ? <div className="saved-open is-disabled" aria-disabled="true">
         {cardContent}
       </div> : <Link
-        href={presentationHref(presentation.id)}
+        href={workspaceHref(scope, presentation.id)}
         prefetch={false}
         className="saved-open"
         aria-disabled={!!activeMutation}
@@ -227,7 +233,7 @@ function SavedPresentationCard({
             {new Date(presentation.createdAt).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
           </time>}
         </span>
-        <button
+        {canManage && <><button
           ref={rename}
           type="button"
           className="icon-button"
@@ -242,7 +248,7 @@ function SavedPresentationCard({
           aria-label={`Delete ${presentation.filename}`}
           disabled={selectionLocked || !!activeMutation}
           onClick={() => { setError(null); setMode("delete"); }}
-        ><Trash2 size={15} aria-hidden="true" /></button>
+        ><Trash2 size={15} aria-hidden="true" /></button></>}
       </div>
       {activeMutation && <p className="saved-pending" role="status">{activeMutation.kind === "rename" ? "Saving name…" : "Deleting presentation…"}</p>}
       {presentation.status === "failed" && presentation.error && <p className="saved-preparation-error">{presentation.error}</p>}
@@ -251,9 +257,15 @@ function SavedPresentationCard({
   </li>;
 }
 
-export function SavedPresentations({ controller, onUploaded }: {
+export function SavedPresentations({
+  controller, onUploaded, scope = "", canManage = true, canUpload = canManage, members,
+}: {
   controller: WorkspaceController;
   onUploaded?(id: string): void;
+  scope?: string;
+  canManage?: boolean;
+  canUpload?: boolean;
+  members?: WorkspaceMember[];
 }) {
   const store = useAppStore();
   const generation = useAppSelector((state) => state.auth.generation);
@@ -294,12 +306,12 @@ export function SavedPresentations({ controller, onUploaded }: {
   }, [generation]);
   const authenticated = useAppSelector((state) => !!state.auth.accessToken);
   const preparing = useAppSelector((state) =>
-    presentationsApi.endpoints.listPresentations.select(undefined)(state).data?.pages.some((page) =>
+    presentationsApi.endpoints.listPresentations.select(scope || undefined)(state).data?.pages.some((page) =>
       page.presentations.some((presentation) => presentation.status === "queued" || presentation.status === "processing"),
     ) ?? false,
   );
   const changes = useAppSelector((state) => state.workspace.savedChanges);
-  const query = useListPresentationsInfiniteQuery(undefined, {
+  const query = useListPresentationsInfiniteQuery(scope || undefined, {
     skip: !authenticated,
     pollingInterval: preparing ? 2000 : 0,
     refetchOnMountOrArgChange: true,
@@ -307,7 +319,7 @@ export function SavedPresentations({ controller, onUploaded }: {
   const presentations = useMemo(() =>
     visibleSavedPresentations(query.currentData?.pages ?? [], changes),
   [query.currentData, changes]);
-  usePreparationCreditNotice(presentations);
+  usePreparationCreditNotice(presentations, canManage);
   const selected = selection.generation === generation ? selection.ids.filter((id) =>
     presentations.some((presentation) => presentation.id === id),
   ) : [];
@@ -412,10 +424,10 @@ export function SavedPresentations({ controller, onUploaded }: {
         <p>A place for your ideas, before they take the stage.</p>
       </div>
       <div className="library-heading-actions">
-      <button type="button" className="button primary" disabled={!authenticated} onClick={() => {
+      {canUpload && <button type="button" className="button primary" disabled={!authenticated} onClick={() => {
         setShowUpload(true);
-        document.getElementById("presentation-file-input")?.click();
-      }}><FileUp size={16} aria-hidden="true" />Upload presentation</button>
+        if (!scope) document.getElementById("presentation-file-input")?.click();
+      }}><FileUp size={16} aria-hidden="true" />{scope ? "Upload and assign" : "Upload presentation"}</button>}
       <button
         type="button"
         className="icon-button"
@@ -425,7 +437,7 @@ export function SavedPresentations({ controller, onUploaded }: {
       ><RefreshCw size={15} aria-hidden="true" /></button>
       </div>
     </div>
-    <div className="library-guide" aria-label="Presentation workflow">
+    {canUpload && <><div className="library-guide" aria-label="Presentation workflow">
       <span><b>01</b> Bring your deck</span>
       <span><b>02</b> Find your flow</span>
       <span><b>03</b> Take the stage</span>
@@ -435,9 +447,11 @@ export function SavedPresentations({ controller, onUploaded }: {
         <h2>No presentations yet</h2>
         <p>Your uploaded files will live here. Add your first PDF or PowerPoint to get started.</p>
       </div>}
-      <UploadPanel controller={controller} library onUploaded={onUploaded} />
-    </div>
-    {presentations.length > 0 && <div
+      <UploadPanel controller={controller} library onUploaded={onUploaded} members={scope ? members ?? [] : undefined} />
+    </div></>}
+    {!canManage && !loading && !query.error && presentations.length === 0 &&
+      <p>Your workspace owner has not assigned you any decks yet.</p>}
+    {canManage && presentations.length > 0 && <div
       className="saved-selection"
       aria-label="Presentation selection"
     >
@@ -570,6 +584,8 @@ export function SavedPresentations({ controller, onUploaded }: {
           controller={controller}
           selected={selected.includes(presentation.id)}
           selectionLocked={locked}
+          scope={scope}
+          canManage={canManage}
           onSelect={choose}
         />)}
       </ul>}

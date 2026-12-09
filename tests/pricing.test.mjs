@@ -56,3 +56,11 @@ test("pricing preserves trial details and plan questions without a credit-rate s
   assert.equal([...html.matchAll(/href="\/pricing"[^>]*>Pricing</g)].length, 2);
   assert.match(metadata.description, /monthly credit allowances/);
 });
+
+
+test("pricing distinguishes the Pro, Business and Custom member limits", () => {
+  const html = renderToStaticMarkup(React.createElement(PricingPage));
+  assert.match(html, /Invite up to 2 members to present decks you assign/);
+  assert.match(html, /Invite up to 5 members to present decks you assign/);
+  assert.match(html, /<th scope="row">Invited workspace members<\/th>.*?<td>Up to 2<\/td><td>Up to 5<\/td><td>Agreed limit<\/td>/);
+});

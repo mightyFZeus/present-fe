@@ -3,7 +3,7 @@
 import { skipToken } from "@reduxjs/toolkit/query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { GoogleSignIn } from "@/features/auth/GoogleSignIn";
 import { authRouteStatus } from "@/features/auth/authRouteHelpers";
@@ -12,11 +12,16 @@ import { LandingFooter } from "@/features/landing/LandingFooter";
 import { LandingHeader } from "@/features/landing/LandingHeader";
 import { landingSans } from "@/features/landing/landingFont";
 import { useGetProfileQuery } from "@/features/profile/profileApi";
-import { useAppSelector } from "@/store/hooks";
+import { useAppSelector, useAppStore } from "@/store/hooks";
 import {
   billingApi,
+  billingPlanNames as plans,
+  currentPlanName,
   isBillingReference,
+  isHigherPaidPlan,
   isPaidPlan,
+  paidPlans,
+  type BillingUpgradeQuote,
   useGetBillingPaymentQuery,
   useGetBillingSubscriptionQuery,
   useStartCheckoutMutation,
@@ -28,14 +33,14 @@ import "@/features/pricing/pricing.css";
 
 const numbers = new Intl.NumberFormat("en-NG", { maximumFractionDigits: 2 });
 const dates = new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeZone: "Africa/Lagos" });
-const plans = { starter: "Starter", pro: "Pro", business: "Business" } as const;
 
 function PaymentStatus({ reference }: { reference: string }) {
   const router = useRouter();
   const prior = billingApi.endpoints.getBillingPayment.useQueryState(reference);
   // Paystack can confirm a late payment after a checkout is replaced.
-  const paid = prior.currentData?.status === "paid";
-  const payment = useGetBillingPaymentQuery(reference, { pollingInterval: paid ? 0 : 4_000 });
+  const finished = prior.currentData?.status === "paid" ||
+    prior.currentData?.status === "review_required";
+  const payment = useGetBillingPaymentQuery(reference, { pollingInterval: finished ? 0 : 4_000 });
   const status = payment.currentData?.status;
 
   useEffect(() => {
@@ -53,13 +58,38 @@ function PaymentStatus({ reference }: { reference: string }) {
   if (status === "paid") {
     return <p role="status">Payment confirmed. Opening your workspace…</p>;
   }
+  if (status === "review_required") {
+    return <p role="status">
+      Paystack confirmed this payment, but it cannot be applied to the original billing cycle.
+      Contact support with reference <strong>{reference}</strong>.
+    </p>;
+  }
   if (status === "superseded") {
     return <p role="status">This checkout is closed. Start a new checkout.</p>;
   }
   return <p role="status">Waiting for Paystack to confirm your payment.</p>;
 }
 
+export function UpgradeReview({ quote, onContinue }: {
+  quote: BillingUpgradeQuote;
+  onContinue: () => void;
+}) {
+  return <section aria-labelledby="upgrade-review-title">
+    <h2 id="upgrade-review-title">Review your upgrade to {plans[quote.plan]}</h2>
+    <p>Pay ₦{numbers.format(quote.amountKobo / 100)} today.</p>
+    <p>
+      Keep your remaining credits and get {numbers.format(quote.addedCredits)} extra credits
+      when Paystack confirms payment.
+    </p>
+    <p>Your billing cycle still ends {dates.format(new Date(quote.periodEnd))}.</p>
+    <button type="button" className="pricing-plan-action" onClick={onContinue}>
+      Continue to Paystack
+    </button>
+  </section>;
+}
+
 export function BillingPage({ returning = false }: { returning?: boolean }) {
+  const store = useAppStore();
   const auth = useAppSelector((state) => state.auth);
   const search = useSearchParams();
   const status = authRouteStatus(auth);
@@ -70,6 +100,12 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
     { refetchOnMountOrArgChange: true },
   );
   const [startCheckout, checkout] = useStartCheckoutMutation();
+  const [review, setReview] = useState<{
+    generation: number;
+    quote: BillingUpgradeQuote;
+    authorizationUrl: string;
+  }>();
+  const [checkoutMessage, setCheckoutMessage] = useState("");
   const selected = search.get("plan");
   const current = subscription.currentData;
   const profile = useGetProfileQuery(
@@ -79,17 +115,54 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   useCreditBalanceNotice(!profile.isFetching && !profile.isError
     ? profile.currentData?.remainingCredits
     : undefined);
-  const plan = isPaidPlan(selected) ? selected : current?.plan;
+  const subscriptionPlan = isPaidPlan(current?.plan) ? current.plan : null;
+  const plan = isPaidPlan(selected) ? selected : subscriptionPlan;
+  const activePlan = current?.status === "active" ? subscriptionPlan : null;
+  const planName = currentPlanName(subscription.isError ? undefined : current);
+  const upgrade = !!activePlan && !!plan && isHigherPaidPlan(activePlan, plan);
+  const upgradeOptions = activePlan ? paidPlans.filter((target) =>
+    isHigherPaidPlan(activePlan, target)) : [];
+  const currentReview = upgrade && review?.generation === auth.generation &&
+    review.quote.plan === plan && review.quote.fromPlan === activePlan ? review : undefined;
   const reference = search.get("reference") ?? search.get("trxref") ?? current?.pendingReference;
   const title = returning ? "Payment status" : topUp ? "Add credits" : "Billing";
 
   async function openCheckout() {
-    if (!plan || checkout.isLoading) return;
+    if (!owner || !plan || checkout.isLoading) return;
+    const generation = auth.generation;
+    setReview(undefined);
+    setCheckoutMessage("");
     const payment = await startCheckout(plan);
-    if ("data" in payment && payment.data) {
-      checkout.reset();
-      window.location.assign(payment.data.authorizationUrl);
+    if (!payment.data || store.getState().auth.generation !== generation) return;
+    const quote = payment.data.upgrade;
+    if (quote) {
+      if (!upgrade || quote.fromPlan !== activePlan || quote.plan !== plan) {
+        setCheckoutMessage("Your plan or billing cycle changed. Check your billing details and try again.");
+        void subscription.refetch();
+        return;
+      }
+      setReview({ generation, quote, authorizationUrl: payment.data.authorizationUrl });
+      return;
     }
+    if (upgrade) {
+      setCheckoutMessage("Your plan or billing cycle changed. Check your billing details and try again.");
+      void subscription.refetch();
+      return;
+    }
+    checkout.reset();
+    window.location.assign(payment.data.authorizationUrl);
+  }
+
+  function confirmUpgrade() {
+    if (!currentReview || store.getState().auth.generation !== currentReview.generation) return;
+    if (Date.parse(currentReview.quote.periodEnd) <= Date.now()) {
+      setReview(undefined);
+      setCheckoutMessage("This billing cycle ended. Choose a plan for your next cycle.");
+      void subscription.refetch();
+      return;
+    }
+    checkout.reset();
+    window.location.assign(currentReview.authorizationUrl);
   }
 
   return <div className={`present-landing pricing-page ${landingSans.variable}`}>
@@ -103,6 +176,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
           <GoogleSignIn />
         </div>
       </section>}
+      {status === "authenticated" && returning && planName && <p>Current plan <strong>{planName}</strong></p>}
       {status === "authenticated" && returning && isBillingReference(reference) &&
         <PaymentStatus reference={reference} />}
       {status === "authenticated" && returning && !isBillingReference(reference) &&
@@ -124,6 +198,18 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
             disabled={checkout.isLoading}>
             {checkout.isLoading ? "Opening Paystack…" : `Pay for ${plans[plan]}`}
           </button>}
+        {!upgrade && upgradeOptions.length > 0 && <p>
+          {upgradeOptions.map((target) => <Link className="pricing-plan-action"
+            href={`/billing?plan=${target}`} key={target}>
+            Upgrade to {plans[target]}
+          </Link>)}
+        </p>}
+        {upgrade && !currentReview && <button className="pricing-plan-action" type="button"
+          onClick={() => void openCheckout()} disabled={checkout.isLoading}>
+          {checkout.isLoading ? "Loading your quote…" : `Review upgrade to ${plans[plan]}`}
+        </button>}
+        {currentReview && <UpgradeReview quote={currentReview.quote} onContinue={confirmUpgrade} />}
+        {checkoutMessage && <p role="alert">{checkoutMessage}</p>}
         {checkout.isError && <p role="alert">
           {checkout.error && "message" in checkout.error ? checkout.error.message : "Checkout is unavailable."}
         </p>}

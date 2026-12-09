@@ -7,6 +7,7 @@ import { invalidResponse, presentationPath, unwrapData } from "@/lib/api/respons
 import { LiveClient } from "./LiveClient";
 import { readLiveSession, validSnapshot } from "./liveValidationHelpers";
 import { finishTranscript } from "@/features/transcripts/transcriptDownload";
+import { currentWorkspaceId } from "@/features/workspace/workspaceScope";
 import { creditLimitReached } from "@/features/credits/creditNoticeSlice";
 import { livePreparing, liveConnecting, liveEventReceived, liveFailed, liveStopped, liveStopping, liveUpdating, transcriptFinished } from "./liveSlice";
 import type { LiveState } from "./liveSlice";
@@ -21,6 +22,8 @@ export const connectLiveSession = createAsyncThunk<
   catch { return context.rejectWithValue({ status: 400, message: "A valid presentation UUID is required." }); }
   const runtime = context.extra;
   const generation = runtime.auth().generation;
+  const scope = currentWorkspaceId();
+  const member = !!scope && scope !== runtime.auth().user?.id;
   const intent = runtime.beginLive();
   context.dispatch(livePreparing(presentationId));
   const owned = () => runtime.isCurrent(generation) && runtime.isLiveIntent(intent);
@@ -52,6 +55,10 @@ export const connectLiveSession = createAsyncThunk<
     active: (): boolean => owned() && runtime.live === client,
     event: (event) => {
       if (event.type === "error" && event.code === "insufficient_credits") {
+        if (member) {
+          finish("The workspace has run out of presentation credits.");
+          return;
+        }
         context.dispatch(creditLimitReached());
         if (!event.acceptsAudio) return;
       }

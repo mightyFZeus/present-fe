@@ -9,8 +9,8 @@ import { presentationsApi } from "./presentationsApi";
 import type { AssetResource, Presentation } from "./presentationTypes";
 
 const uploadRequest = createAsyncThunk<
-  Presentation, { uploadId: string }, ApiThunkConfig
->("presentations/upload", async ({ uploadId }, context) => {
+  Presentation, { uploadId: string; memberIds?: string[] }, ApiThunkConfig
+>("presentations/upload", async ({ uploadId, memberIds }, context) => {
   const file = context.extra.takeFile(uploadId);
   if (!file || file.size > 20 * 1024 * 1024 ||
       !/\.(pdf|pptx)$/i.test(file.name) || new TextEncoder().encode(file.name).length > 255) {
@@ -18,6 +18,7 @@ const uploadRequest = createAsyncThunk<
   }
   const data = new FormData();
   data.append("document", file);
+  if (memberIds) data.append("memberIds", JSON.stringify(memberIds));
   // The browser/Axios sets multipart Content-Type and its boundary.
   const result = await request({
     url: "/v1/presentations",
@@ -33,8 +34,8 @@ const uploadRequest = createAsyncThunk<
   return presentation;
 });
 
-export function uploadPresentation(store: AppStore, file: File) {
-  return store.dispatch(uploadRequest({ uploadId: store.resources.putFile(file) }));
+export function uploadPresentation(store: AppStore, file: File, memberIds?: string[]) {
+  return store.dispatch(uploadRequest({ uploadId: store.resources.putFile(file), memberIds }));
 }
 
 function assetThunk(name: string, path: (args: { presentationId: string; slideId?: string }) => string) {
