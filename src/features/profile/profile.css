@@ -75,6 +75,14 @@
   gap: 8px;
 }
 
+.profile-credit-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .profile-credit-number {
   margin: 12px 0 0;
   font-size: clamp(32px, 5vw, 48px);

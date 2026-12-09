@@ -11,6 +11,7 @@ import { useCreditBalanceNotice } from "@/features/credits/useCreditNotices";
 import { LandingFooter } from "@/features/landing/LandingFooter";
 import { LandingHeader } from "@/features/landing/LandingHeader";
 import { landingSans } from "@/features/landing/landingFont";
+import { useGetProfileQuery } from "@/features/profile/profileApi";
 import { useAppSelector } from "@/store/hooks";
 import {
   billingApi,
@@ -20,6 +21,7 @@ import {
   useGetBillingSubscriptionQuery,
   useStartCheckoutMutation,
 } from "./billingApi";
+import { CreditTopUpCheckout } from "./CreditTopUpCheckout";
 import "@/features/auth/auth.css";
 import "@/features/landing/landing.css";
 import "@/features/pricing/pricing.css";
@@ -52,7 +54,7 @@ function PaymentStatus({ reference }: { reference: string }) {
     return <p role="status">Payment confirmed. Opening your workspace…</p>;
   }
   if (status === "superseded") {
-    return <p role="status">This checkout is closed. Choose a plan to start again.</p>;
+    return <p role="status">This checkout is closed. Start a new checkout.</p>;
   }
   return <p role="status">Waiting for Paystack to confirm your payment.</p>;
 }
@@ -61,17 +63,25 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   const auth = useAppSelector((state) => state.auth);
   const search = useSearchParams();
   const status = authRouteStatus(auth);
+  const topUp = !returning && search.get("topUp") === "1";
+  const owner = status === "authenticated" ? auth.user?.id : undefined;
   const subscription = useGetBillingSubscriptionQuery(
-    status === "authenticated" && auth.user ? auth.user.id : skipToken,
+    !topUp && owner ? owner : skipToken,
     { refetchOnMountOrArgChange: true },
   );
   const [startCheckout, checkout] = useStartCheckoutMutation();
   const selected = search.get("plan");
   const current = subscription.currentData;
-  useCreditBalanceNotice(!returning && !subscription.isFetching && !subscription.isError &&
-    current?.status === "active" ? current.remainingCredits : undefined);
+  const profile = useGetProfileQuery(
+    !returning && !topUp && owner && current?.status === "active" ? owner : skipToken,
+    { refetchOnMountOrArgChange: true },
+  );
+  useCreditBalanceNotice(!profile.isFetching && !profile.isError
+    ? profile.currentData?.remainingCredits
+    : undefined);
   const plan = isPaidPlan(selected) ? selected : current?.plan;
   const reference = search.get("reference") ?? search.get("trxref") ?? current?.pendingReference;
+  const title = returning ? "Payment status" : topUp ? "Add credits" : "Billing";
 
   async function openCheckout() {
     if (!plan || checkout.isLoading) return;
@@ -85,7 +95,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   return <div className={`present-landing pricing-page ${landingSans.variable}`}>
     <LandingHeader />
     <main className="landing-shell pricing-intro" aria-labelledby="billing-title">
-      <h1 id="billing-title">{returning ? "Payment status" : "Billing"}</h1>
+      <h1 id="billing-title">{title}</h1>
       {status === "restoring" && <p role="status">Loading your account…</p>}
       {status === "unauthenticated" && <section className="auth-page billing-sign-in">
         <div>
@@ -97,9 +107,10 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
         <PaymentStatus reference={reference} />}
       {status === "authenticated" && returning && !isBillingReference(reference) &&
         <p role="alert">The payment reference is missing or invalid.</p>}
-      {status === "authenticated" && !returning && subscription.isError &&
+      {status === "authenticated" && topUp && <CreditTopUpCheckout />}
+      {status === "authenticated" && !returning && !topUp && subscription.isError &&
         <p role="alert">We could not load your subscription.</p>}
-      {status === "authenticated" && !returning && current && <div>
+      {status === "authenticated" && !returning && !topUp && current && <div>
         {current.plan && <p>{plans[current.plan]} plan · {current.status}</p>}
         {current.periodStart && <p>Cycle started {dates.format(new Date(current.periodStart))}.</p>}
         {current.periodEnd && <p>Next payment due {dates.format(new Date(current.periodEnd))}.</p>}
@@ -117,7 +128,9 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
           {checkout.error && "message" in checkout.error ? checkout.error.message : "Checkout is unavailable."}
         </p>}
       </div>}
-      <p><Link href={returning ? "/billing" : "/pricing"}>{returning ? "View billing" : "View plans"}</Link></p>
+      <p><Link href={returning || topUp ? "/billing" : "/pricing"}>
+        {returning || topUp ? "View billing" : "View plans"}
+      </Link></p>
     </main>
     <LandingFooter />
   </div>;

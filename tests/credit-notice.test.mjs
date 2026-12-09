@@ -59,5 +59,6 @@ test("the credit notice provides a labeled dialog with a link to pricing", () =>
   assert.match(html, /<dialog[^>]*aria-labelledby="[^"]+"[^>]*aria-describedby="[^"]+"/);
   assert.match(html, /<h2[^>]*>Not enough credits<\/h2>/);
   assert.match(html, /<a[^>]*href="\/pricing"[^>]*>View pricing<\/a>/);
+  assert.match(html, /<a[^>]*href="\/billing\?topUp=1"[^>]*>Add credits<\/a>/);
   assert.match(html, /<button[^>]*>Close<\/button>/);
 });

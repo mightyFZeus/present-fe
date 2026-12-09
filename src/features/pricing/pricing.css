@@ -160,3 +160,20 @@
 .billing-sign-in .auth-google-sign-in {
   align-items: flex-start;
 }
+
+.billing-top-up {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 360px;
+}
+
+.billing-top-up input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
+.billing-top-up p { margin: 0; }

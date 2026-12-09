@@ -9,7 +9,7 @@ export function isPaidPlan(plan: unknown): plan is PaidPlan {
 
 export function isBillingReference(value: unknown): value is string {
   return typeof value === "string" &&
-    /^prezntly-[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(value);
+    /^prezntly-(?:topup-)?[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(value);
 }
 
 interface Checkout {
@@ -75,6 +75,20 @@ export const billingApi = api.injectEndpoints({
         return isCheckout(checkout) ? { data: checkout } : { error: invalidResponse() };
       },
     }),
+    startCreditTopUp: build.mutation<Checkout, number>({
+      async queryFn(amountNaira, _api, _options, baseQuery) {
+        const result = await baseQuery({
+          url: "/v1/billing/top-up",
+          method: "POST",
+          data: { amountNaira },
+        });
+        if (result.error) return { error: result.error };
+        const checkout = result.data;
+        return isCheckout(checkout) && checkout.reference.startsWith("prezntly-topup-")
+          ? { data: checkout }
+          : { error: invalidResponse() };
+      },
+    }),
     getBillingSubscription: build.query<Subscription, string>({
       async queryFn(_owner, _api, _options, baseQuery) {
         const result = await baseQuery({ url: "/v1/billing/subscription" });
@@ -97,5 +111,9 @@ export const billingApi = api.injectEndpoints({
   }),
 });
 
-export const { useStartCheckoutMutation, useGetBillingSubscriptionQuery, useGetBillingPaymentQuery } =
-  billingApi;
+export const {
+  useStartCheckoutMutation,
+  useStartCreditTopUpMutation,
+  useGetBillingSubscriptionQuery,
+  useGetBillingPaymentQuery,
+} = billingApi;

@@ -7,7 +7,6 @@ import { skipToken } from "@reduxjs/toolkit/query";
 import { useAppSelector } from "@/store/hooks";
 import { CreditUsageChart } from "@/features/credits/CreditUsageChart";
 import { useCreditBalanceNotice } from "@/features/credits/useCreditNotices";
-import { useGetBillingSubscriptionQuery } from "@/features/billing/billingApi";
 import { WorkspaceHeader } from "@/features/workspace/WorkspaceHeader";
 import { useGetProfileQuery } from "./profileApi";
 import "@/features/workspace/workspace.css";
@@ -24,18 +23,8 @@ export function Profile() {
   const { currentData, isFetching, isError, refetch } = useGetProfileQuery(user?.id ?? skipToken, {
     refetchOnMountOrArgChange: true,
   });
-  const billing = useGetBillingSubscriptionQuery(user?.id ?? skipToken, {
-    refetchOnMountOrArgChange: true,
-  });
-  const subscription = billing.currentData;
-  const paidBalance = subscription?.status === "active" ? subscription.remainingCredits : undefined;
-  const balance = paidBalance ?? currentData?.remainingCredits ?? null;
-  const billingUnavailable = billing.error && "status" in billing.error && billing.error.status === 404;
-  const validBilling = !billing.isFetching && (billing.isSuccess || billingUnavailable);
-  useCreditBalanceNotice(validBilling && (paidBalance !== undefined || (!isFetching && !isError)) ?
-    balance : undefined);
-
-  const refreshing = isFetching || billing.isFetching;
+  const balance = currentData?.remainingCredits ?? null;
+  useCreditBalanceNotice(!isFetching && !isError ? balance : undefined);
 
   return <div className="present-library account-profile">
     <a className="skip-link" href="#profile-title">Skip to profile</a>
@@ -73,17 +62,17 @@ export function Profile() {
                 className="icon-button"
                 aria-label="Refresh credit balance"
                 title="Refresh credit balance"
-                disabled={refreshing}
-                onClick={() => {
-                  void refetch();
-                  void billing.refetch();
-                }}
+                disabled={isFetching}
+                onClick={() => void refetch()}
               ><RefreshCw size={16} aria-hidden="true" /></button>
             </div>
-            <div aria-live="polite" aria-busy={refreshing}>
-              {balance === null ?
-                <p className="profile-credit-note">Credit tracking is unavailable for this account.</p> :
-                <p className="profile-credit-number">{formatCredits(balance)}</p>}
+            <div className="profile-credit-summary">
+              <div aria-live="polite" aria-busy={isFetching}>
+                {balance === null ?
+                  <p className="profile-credit-note">You have no tracked credit balance yet.</p> :
+                  <p className="profile-credit-number">{formatCredits(balance)}</p>}
+              </div>
+              <Link className="button primary" href="/billing?topUp=1">Add credits</Link>
             </div>
           </section>
         </div>}
