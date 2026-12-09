@@ -2,9 +2,16 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import axios from "axios";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Provider } from "react-redux";
+import { AppRouterContext } from "vinext/shims/internal/app-router-context";
 
 process.env.NEXT_PUBLIC_API_BASE_URL = "http://localhost:8080";
 const load = createRequire(import.meta.url);
+load.extensions[".css"] = () => {};
+const { setNavigationContext } = load("next/navigation");
+const { BillingPage } = load("../src/features/billing/BillingPage.tsx");
 const { makeStore } = load("../src/store/store.ts");
 const { sessionEstablished, sessionCleared } = load("../src/features/auth/authSlice.ts");
 const { billingApi } = load("../src/features/billing/billingApi.ts");
@@ -59,6 +66,48 @@ test("billing endpoints accept responses that use the shared API envelope", asyn
   assert.deepEqual(await status.unwrap(), subscription);
   assert.deepEqual(await store.dispatch(endpoint.startCheckout.initiate("starter")).unwrap(), checkout);
   assert.deepEqual(await receipt.unwrap(), payment);
+});
+
+test("the Paystack return redirects to Workspace only once the API reports payment", async (t) => {
+  const url = `/v1/billing/payments/${reference}`;
+  const responses = { [url]: { reference, status: "pending" } };
+  const store = fixture(t, responses);
+  const receipt = store.dispatch(billingApi.endpoints.getBillingPayment.initiate(reference));
+  t.after(() => receipt.unsubscribe());
+  await receipt.unwrap();
+
+  setNavigationContext({
+    pathname: "/billing/return",
+    searchParams: new URLSearchParams({ trxref: reference }),
+    params: {},
+  });
+  t.after(() => setNavigationContext(null));
+
+  const effects = [];
+  const destinations = [];
+  t.mock.method(React, "useEffect", (effect) => effects.push(effect));
+  const router = { replace: (path) => destinations.push(path) };
+
+  function renderPayment() {
+    const html = renderToStaticMarkup(React.createElement(AppRouterContext.Provider, { value: router },
+      React.createElement(Provider, { store }, React.createElement(BillingPage, { returning: true })),
+    ));
+    for (const effect of effects.splice(0)) effect();
+    return html;
+  }
+
+  assert.match(renderPayment(), /Waiting for Paystack to confirm/);
+  assert.deepEqual(destinations, []);
+
+  responses[url] = { reference, status: "superseded" };
+  await receipt.refetch().unwrap();
+  assert.match(renderPayment(), /This checkout is closed/);
+  assert.deepEqual(destinations, []);
+
+  responses[url] = { reference, status: "paid" };
+  await receipt.refetch().unwrap();
+  assert.match(renderPayment(), /Payment confirmed/);
+  assert.deepEqual(destinations, ["/workspace"]);
 });
 
 test("checkout still rejects a URL from a different host", async (t) => {

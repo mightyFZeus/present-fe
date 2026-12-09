@@ -7,6 +7,7 @@ import { useGetCreditUsageQuery, type CreditUsageDay } from "./creditUsageApi";
 import {
   creditUsageDayCount,
   maxCreditUsageDays,
+  millisecondsPerDay,
   recentCreditUsageRange,
   type CreditUsageRange,
 } from "./creditUsageDates";
@@ -40,7 +41,21 @@ function usageScale(peak: number) {
   return Math.ceil(peak / step) * step;
 }
 
-function UsageBars({ days, peak }: { days: CreditUsageDay[]; peak: number }) {
+function emptyUsageDays(range: CreditUsageRange) {
+  const start = Date.parse(`${range.start}T00:00:00Z`);
+  return Array.from({ length: creditUsageDayCount(range) ?? 0 }, (_, index) => ({
+    date: new Date(start + index * millisecondsPerDay).toISOString().slice(0, 10),
+    liveAudio: 0,
+    preparation: 0,
+    aiRequests: 0,
+  }));
+}
+
+function UsageBars({ days, peak, trackingAvailable }: {
+  days: CreditUsageDay[];
+  peak: number;
+  trackingAvailable: boolean;
+}) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const latestDayWithUsage = days.reduce(
     (latest, day) => total(day) > 0 ? day : latest,
@@ -48,7 +63,7 @@ function UsageBars({ days, peak }: { days: CreditUsageDay[]; peak: number }) {
   );
   const selected = days.find((day) => day.date === selectedDate) ?? latestDayWithUsage;
   const chosen = new Date(`${selected.date}T00:00:00Z`);
-  const scale = usageScale(peak);
+  const scale = usageScale(Math.max(1, peak));
   const dense = days.length > 7;
 
   return <>
@@ -69,18 +84,21 @@ function UsageBars({ days, peak }: { days: CreditUsageDay[]; peak: number }) {
                 <button
                   type="button"
                   className="credit-usage-day"
-                  aria-label={`${dateLabel.format(date)}, ${displayAmount(used)} credits used`}
-                  aria-pressed={selected.date === day.date}
+                  aria-label={trackingAvailable
+                    ? `${dateLabel.format(date)}, ${displayAmount(used)} credits used`
+                    : dateLabel.format(date)}
+                  aria-pressed={trackingAvailable ? selected.date === day.date : undefined}
+                  disabled={!trackingAvailable}
                   onClick={() => setSelectedDate(day.date)}
                 >
                   <span className="credit-usage-slot" aria-hidden="true">
-                    <span className="credit-usage-stack" style={{ height: `${used / scale * 100}%` }}>
-                      {used > 0 && categories.map(({ key }) => day[key] > 0 && <span
+                    {used > 0 && <span className="credit-usage-stack" style={{ height: `${used / scale * 100}%` }}>
+                      {categories.map(({ key }) => day[key] > 0 && <span
                         key={key}
                         data-usage-kind={key}
                         style={{ height: `${day[key] / used * 100}%` }}
                       />)}
-                    </span>
+                    </span>}
                   </span>
                   <time dateTime={day.date} aria-hidden="true">
                     {!dense && <span>{weekday.format(date)}</span>}<span>{date.getUTCDate()}</span>
@@ -92,7 +110,7 @@ function UsageBars({ days, peak }: { days: CreditUsageDay[]; peak: number }) {
         </div>
       </div>
     </div>
-    <div className="credit-usage-breakdown" aria-live="polite">
+    {trackingAvailable && <div className="credit-usage-breakdown" aria-live="polite">
       <h3>{dateLabel.format(chosen)}</h3>
       <dl>
         {categories.map(({ key, label }) => <div key={key}>
@@ -100,7 +118,7 @@ function UsageBars({ days, peak }: { days: CreditUsageDay[]; peak: number }) {
           <dd>{displayAmount(selected[key])}</dd>
         </div>)}
       </dl>
-    </div>
+    </div>}
   </>;
 }
 
@@ -113,7 +131,10 @@ export function CreditUsageChart({ owner }: { owner: string }) {
   const { currentData, isError, isFetching, refetch } = useGetCreditUsageQuery({ owner, range }, {
     refetchOnMountOrArgChange: true,
   });
-  const days = currentData?.days;
+  const trackingUnavailable = currentData?.days === null;
+  const days = trackingUnavailable
+    ? emptyUsageDays(range ?? recentCreditUsageRange(new Date()))
+    : currentData?.days;
   const peak = days ? Math.max(...days.map(total)) : 0;
   const period = range ? periodLabel.formatRange(
     new Date(`${range.start}T00:00:00Z`),
@@ -197,9 +218,16 @@ export function CreditUsageChart({ owner }: { owner: string }) {
     </form>
     {error && <p className="credit-usage-error" id={filterHelp} role="alert">{error}</p>}
     {isError ? <p className="credit-usage-error" role="alert">We could not load your credit usage.</p> :
-      days === undefined ? <p className="credit-usage-message" role="status">Loading credit usage…</p> :
-      days === null ? <p className="credit-usage-message">Credit tracking is unavailable for this account.</p> :
-      peak === 0 ? <p className="credit-usage-message">No credits used in this date range.</p> :
-      <UsageBars key={days[0].date + ":" + days.length} days={days} peak={peak} />}
+      !days ? <p className="credit-usage-message" role="status">Loading credit usage…</p> : <>
+        <UsageBars
+          key={days[0].date + ":" + days.length}
+          days={days}
+          peak={peak}
+          trackingAvailable={!trackingUnavailable}
+        />
+        {trackingUnavailable && <p className="credit-usage-message">
+          Credit tracking is unavailable for this account.
+        </p>}
+      </>}
   </section>;
 }

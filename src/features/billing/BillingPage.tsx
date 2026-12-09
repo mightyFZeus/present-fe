@@ -2,7 +2,8 @@
 
 import { skipToken } from "@reduxjs/toolkit/query";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect } from "react";
 
 import { GoogleSignIn } from "@/features/auth/GoogleSignIn";
 import { authRouteStatus } from "@/features/auth/authRouteHelpers";
@@ -28,9 +29,17 @@ const dates = new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeZone: 
 const plans = { starter: "Starter", pro: "Pro", business: "Business" } as const;
 
 function PaymentStatus({ reference }: { reference: string }) {
+  const router = useRouter();
   const prior = billingApi.endpoints.getBillingPayment.useQueryState(reference);
-  const settled = prior.data?.status === "paid" || prior.data?.status === "superseded";
-  const payment = useGetBillingPaymentQuery(reference, { pollingInterval: settled ? 0 : 4_000 });
+  // Paystack can confirm a late payment after a checkout is replaced.
+  const paid = prior.currentData?.status === "paid";
+  const payment = useGetBillingPaymentQuery(reference, { pollingInterval: paid ? 0 : 4_000 });
+  const status = payment.currentData?.status;
+
+  useEffect(() => {
+    if (status === "paid") router.replace("/workspace");
+  }, [router, status]);
+
   if (payment.isError) {
     return <div>
       <p role="alert">We could not load this payment.</p>
@@ -39,10 +48,10 @@ function PaymentStatus({ reference }: { reference: string }) {
       </button>
     </div>;
   }
-  if (payment.data?.status === "paid") {
-    return <p role="status">Payment confirmed. Your plan credits are ready.</p>;
+  if (status === "paid") {
+    return <p role="status">Payment confirmed. Opening your workspace…</p>;
   }
-  if (payment.data?.status === "superseded") {
+  if (status === "superseded") {
     return <p role="status">This checkout is closed. Choose a plan to start again.</p>;
   }
   return <p role="status">Waiting for Paystack to confirm your payment.</p>;

@@ -96,7 +96,7 @@ test("the chart rejects another owner or invalid UTC ledger buckets", async (t) 
   }
 });
 
-test("the graph provides keyboard-accessible dates and keeps the seven-day default", async (t) => {
+test("a zero-usage week shows the graph and keyboard-accessible dates without bars", async (t) => {
   const { store, request } = fixture(t, () => ({ id: owner, days: zeroWeek() }));
   await request.unwrap();
   const html = renderToStaticMarkup(React.createElement(Provider, { store },
@@ -106,6 +106,22 @@ test("the graph provides keyboard-accessible dates and keeps the seven-day defau
   assert.match(html, /Start date<input[^>]*type="date"[^>]*name="start"/);
   assert.match(html, /End date<input[^>]*type="date"[^>]*name="end"/);
   assert.match(html, /<button[^>]*type="submit"[^>]*>Apply<\/button>/);
+  assert.match(html, /class="credit-usage-axis"/);
+  assert.match(html, /class="credit-usage-lines"/);
+  assert.equal([...html.matchAll(/aria-label="[^"]*0 credits used"/g)].length, 7);
+  assert.doesNotMatch(html, /class="credit-usage-stack"|NaN|Infinity/);
+});
+
+test("an account without credit tracking still shows a blank chart", async (t) => {
+  const { store, request } = fixture(t, () => ({ id: owner, days: null }));
+  await request.unwrap();
+  const html = renderToStaticMarkup(React.createElement(Provider, { store },
+    React.createElement(CreditUsageChart, { owner }),
+  ));
+  assert.match(html, /class="credit-usage-lines"/);
+  assert.equal([...html.matchAll(/<time dateTime="[^"]+"/gi)].length, 7);
+  assert.match(html, /Credit tracking is unavailable for this account/);
+  assert.doesNotMatch(html, /class="credit-usage-stack"|class="credit-usage-breakdown"/);
 });
 
 test("the breakdown selects the latest day with usage when newer days are empty", async (t) => {
