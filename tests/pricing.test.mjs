@@ -3,23 +3,56 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
 const load = createRequire(import.meta.url);
 load.extensions[".css"] = () => {};
 const { PricingPage, pricingPlans } = load("../src/features/pricing/PricingPage.tsx");
+const { metadata } = load("../src/app/pricing/page.tsx");
 
-test("pricing renders the approved NGN offers without suggesting a working checkout", () => {
-  assert.deepEqual(pricingPlans.map(({ name, price }) => [name, price]), [
-    ["Rehearsal", 0], ["Spotlight", 20000], ["Headline", 50000],
-  ]);
+test("pricing uses the planned monthly prices, credits, and examples", () => {
+  assert.deepEqual(
+    pricingPlans.map(({ name, price, credits, pages, liveMinutes }) => (
+      [name, price, credits, pages, liveMinutes]
+    )),
+    [
+      ["Free", 0, 180, 30, 30],
+      ["Starter", 7000, 1000, 100, 180],
+      ["Pro", 15000, 2400, 300, 420],
+      ["Business", 30000, 5200, 700, 900],
+    ],
+  );
+  for (const { credits, pages, liveMinutes } of pricingPlans) {
+    assert.equal(pages + liveMinutes * 5, credits);
+  }
+
   const html = renderToStaticMarkup(React.createElement(PricingPage));
-  for (const value of ["₦20,000", "₦50,000", "30 voice minutes, one-time", "300 voice minutes per month", "1,000 voice minutes per month", "3 saved decks", "20 saved decks", "60 saved decks"]) assert.ok(html.includes(value), value);
-  assert.equal([...html.matchAll(/<button[^>]*disabled/g)].length, 2);
-  assert.match(html, /Paid plans coming soon/);
-  assert.match(html, /usage limits are not enforced yet/);
+  for (const value of [
+    "₦0", "₦7,000", "₦15,000", "₦30,000", "180", "1,000", "2,400", "5,200",
+    "30 pages + 30 live minutes", "100 pages + 3 live hours",
+    "300 pages + 7 live hours", "700 pages + 15 live hours",
+    "Custom", "By quote", "Agreed allowance",
+  ]) {
+    assert.ok(html.includes(value), value);
+  }
+  assert.match(html, /<th scope="row">Monthly price<\/th>/);
+  assert.match(html, /<th scope="row">Monthly credits<\/th>/);
+});
+
+test("pricing preserves trial details and plan questions without a credit-rate section", () => {
+  const html = renderToStaticMarkup(React.createElement(PricingPage));
+  assert.match(html, /Monthly pricing/);
+  assert.doesNotMatch(html, /How credits work|1 credit per page|5 credits per live minute/);
+  assert.match(html, /Compare plans/);
+  assert.match(html, /Pricing questions/);
+  assert.match(html, /The current trial uses separate credit rates/);
+  assert.match(html, /Unused subscription credits expire at the end of each billing cycle/);
+  for (const plan of ["starter", "pro", "business"]) {
+    assert.ok(html.includes(`href="/billing?plan=${plan}"`));
+  }
+  assert.doesNotMatch(html, /Paid plans coming soon/);
   assert.match(html, /href="\/login"[^>]*>Start free/);
-  assert.match(html, /<table>/);
-  assert.match(html, /scope="row"/);
-  assert.equal([...html.matchAll(/<details>/g)].length, 5);
+  assert.doesNotMatch(html, /href="[^"]*(checkout|subscribe|mailto:)/);
   assert.match(html, /href="\/#features"/);
-  assert.doesNotMatch(html, /href="\/pricing"/);
+  assert.equal([...html.matchAll(/href="\/pricing"[^>]*>Pricing</g)].length, 2);
+  assert.match(metadata.description, /monthly credit allowances/);
 });

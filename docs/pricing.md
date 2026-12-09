@@ -1,18 +1,23 @@
 # Pricing page
 
-The public `/pricing` route lists three proposed plans in Nigerian naira.
-The user approved these draft prices and allowances on November 24, 2026.
+The public `/pricing` route lists five offers. Prices use Nigerian naira.
 
-| Plan | Price | Voice allowance | Saved decks |
-| --- | --- | --- | --- |
-| Rehearsal | Free | 30 minutes once | 3 |
-| Spotlight | ₦20,000 per month | 300 minutes per month | 20 |
-| Headline | ₦50,000 per month | 1,000 minutes per month | 60 |
+| Plan | Monthly price | Monthly credits | Example use |
+| --- | ---: | ---: | --- |
+| Free | ₦0 | 180 | 30 pages + 30 live minutes |
+| Starter | ₦7,000 | 1,000 | 100 pages + 3 live hours |
+| Pro | ₦15,000 | 2,400 | 300 pages + 7 live hours |
+| Business | ₦30,000 | 5,200 | 700 pages + 15 live hours |
+| Custom | By quote | Agreed allowance | Pricing depends on usage and the number of presenters who need to go live together. |
 
-All plans list the current presentation tools. This change adds public pricing
-content only. It does not add payments, subscription state, or usage enforcement.
-The page states this limit. Paid actions are disabled and labelled coming soon.
-The free action opens `/login`. No plan entitlement is granted by a link.
-The page reuses the existing brand fonts, colors, header, and footer.
+The comparison shows prices, allowances, and included tools. The questions explain
+how to split credits between preparation and live time. Reopening a saved deck
+uses no preparation credits.
 
-The route remains available by direct URL. The header and footer do not link to it.
+The current trial uses separate credit rates. Sign in to pay for a plan by bank
+transfer through Paystack. Pay again for each billing cycle. Unused subscription
+credits expire at the end of the cycle.
+The free action opens `/login`. Custom displays the quote terms. The pricing page
+uses the existing brand fonts, colors, header, and footer.
+
+Visitors can open `/pricing` directly or use Pricing in the header or footer.
