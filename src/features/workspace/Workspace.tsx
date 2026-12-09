@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { presentationsApi, useGetPresentationQuery, useGetPresentationSlidesQuery } from "@/features/presentations/presentationsApi";
 import { useAppSelector, useAppStore } from "@/store/hooks";
+import { usePreparationCreditNotice } from "@/features/credits/useCreditNotices";
 import { WorkspaceController } from "./WorkspaceController";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { orderedSlides } from "./navigationHelpers";
@@ -11,6 +12,7 @@ import { SlideList } from "./SlideList";
 import { SlideStage } from "./SlideStage";
 import { PresenterPreview } from "./PresenterPreview";
 import { FollowingControls } from "./FollowingControls";
+import { SessionTranscripts } from "@/features/transcripts/SessionTranscripts";
 import { RecentSpeech } from "./RecentSpeech";
 import { PresentationFocus } from "./PresentationFocus";
 import { deckRenamed } from "./workspaceSlice";
@@ -39,6 +41,8 @@ export function Workspace({ presentationId }: { presentationId?: string } = {}) 
     refetchOnMountOrArgChange: true,
   });
   const presentation = metadata.currentData;
+  const observed = useMemo(() => presentation && !deleted ? [presentation] : [], [presentation, deleted]);
+  usePreparationCreditNotice(observed);
   const slideQuery = useGetPresentationSlidesQuery(id, {
     skip: !auth.accessToken || !valid || deleted || presentation?.status !== "ready",
   });
@@ -102,6 +106,11 @@ export function Workspace({ presentationId }: { presentationId?: string } = {}) 
           <SlideStage deck={presentation} slides={slides} loading={!!id && (metadata.isFetching && !presentation || presentation?.status === "ready" && slideQuery.isFetching && !slides.length)} error={!!metadata.error || !!slideQuery.error} retry={() => { if (presentation?.status === "ready") void slideQuery.refetch(); else void metadata.refetch(); }} controller={controller} />
           <FollowingControls slides={slides} ready={presentation?.status === "ready" && slides.length > 0} controller={controller} />
           <RecentSpeech />
+          {selected && <SessionTranscripts
+            key={`${selected.id}:${auth.generation}`}
+            presentationId={selected.id}
+            presenting={view.active}
+          />}
         </PresentationFocus>
       </main>}
   </div>;

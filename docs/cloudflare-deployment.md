@@ -90,10 +90,10 @@ provider keys through public variables or a broad `process.env` replacement.
 ## Domains, Google and the existing backend
 
 Use a same-site pair such as `https://app.example.com` for the frontend and
-`https://api.example.com` for the API. The existing backend uses a host-only,
-HttpOnly, SameSite=Lax session cookie. A `workers.dev` frontend with an unrelated
-API domain is cross-site and will not restore that cookie through browser fetch.
-Use a suitable custom frontend domain rather than changing authentication here.
+`https://api.example.com` for the API. The backend uses host-only, HttpOnly,
+SameSite=Lax cookies for session restoration and renewal. A `workers.dev`
+frontend with an unrelated API domain cannot send those cookies. Use a custom
+frontend domain on the same site as the API.
 
 Configure the exact HTTPS frontend origin in:
 

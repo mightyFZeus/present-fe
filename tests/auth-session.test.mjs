@@ -5,6 +5,8 @@ import axios from "axios";
 
 process.env.NEXT_PUBLIC_API_BASE_URL = "http://localhost:8080";
 const load = createRequire(import.meta.url);
+const { request } = load("../src/lib/api/request.ts");
+const { authRouteStatus } = load("../src/features/auth/authRouteHelpers.ts");
 const { makeStore } = load("../src/store/store.ts");
 const { api } = load("../src/store/services/api.ts");
 const { signInWithGoogle, logout, restoreSession } = load("../src/features/auth/authThunks.ts");
@@ -34,7 +36,8 @@ function fixture(t, handler = async () => undefined) {
       } else if(config.url.endsWith("/session")) {
         assert.equal(config.withCredentials,true);
         data=jar.cookie ? body(jar.cookie) : { httpError:401 };
-      } else data={data:{status:"ok"}};
+      } else if (config.url.endsWith("/refresh")) data = { httpError: 401 };
+      else data={data:{status:"ok"}};
     }
     const response={status:data?.httpError ?? 200,statusText:"OK",headers:{},config,data:data?.httpError?{error:"Session unavailable"}:data};
     if(data?.httpError) throw new axios.AxiosError("HTTP failure","ERR_BAD_RESPONSE",config,undefined,response);
@@ -103,7 +106,7 @@ test("Web Locks register logout before another tab bootstrap while older login i
   const clear=a.dispatch(logout());const read=b.dispatch(restoreSession());
   assert.equal(requested.length,3);assert.equal(f.calls.length,1);
   gate.resolve();await old;await clear;await read;
-  assert.deepEqual(f.calls.map(x=>x.url),["/v1/users/auth/google","/v1/users/auth/logout","/v1/users/auth/session"]);
+  assert.deepEqual(f.calls.map(x=>x.url),["/v1/users/auth/google","/v1/users/auth/logout","/v1/users/auth/session","/v1/users/auth/refresh"]);
   assert.equal(f.jar.cookie,null);assert.equal(b.getState().auth.accessToken,null);assert.equal(b.getState().auth.restoreStatus,"ready");
 });
 
@@ -163,4 +166,158 @@ test("network failure and expired success payload finish bootstrap without resto
     assert.equal(store.getState().auth.accessToken,null);assert.equal(store.getState().auth.restoreStatus,"ready");
     assert.equal(store.getState().auth.restoreFailed,true);assert.match(store.getState().auth.error,/Retry or sign in/);
   }
+});
+
+const browserSessionId = "22222222-2222-4222-8222-222222222222";
+function browserToken(label, sid = browserSessionId) {
+  const payload = { exp: Math.floor(Date.now() / 1000) + 3600, sid, label };
+  return `header.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.signature`;
+}
+
+function startBrowserSession(store, accessToken, expiresAt) {
+  const auth = store.getState().auth;
+  store.dispatch(sessionEstablished({
+    generation: auth.generation,
+    attempt: auth.loginAttempt,
+    accessToken,
+    expiresAt,
+    browserSessionId,
+    user,
+  }));
+  return store.getState().auth.generation;
+}
+
+function protectedRequest(store, signal = new AbortController().signal) {
+  return request({ url: "/v1/presentations" }, { extra: store.resources, dispatch: store.dispatch, signal });
+}
+
+test("an expired browser access token renews once and preserves deck and live handles", async (t) => {
+  const access = browserToken("old");
+  const renewed = browserToken("renewed");
+  const gate = deferred();
+  let refreshes = 0;
+  const f = fixture(t, async (config) => {
+    if (config.url.endsWith("/refresh")) {
+      assert.equal(config.withCredentials, true);
+      assert.equal(config.headers.Authorization, undefined);
+      assert.deepEqual(JSON.parse(config.data), {});
+      refreshes++;
+      await gate.promise;
+      return body(renewed);
+    }
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`);
+  });
+  const store = f.store();
+  const generation = startBrowserSession(store, access, Date.now() - 100);
+  store.dispatch(deckSelected({ id: USER, filename: "deck.pdf" }));
+  let closed = false;
+  const live = { close() { closed = true; } };
+  store.resources.setLive(live);
+  const first = protectedRequest(store);
+  const second = protectedRequest(store);
+  await until(() => refreshes === 1);
+  assert.equal(authRouteStatus(store.getState().auth), "authenticated");
+  assert.equal(store.getState().workspace.deck?.id, USER);
+  assert.equal(closed, false);
+  gate.resolve();
+  assert.equal((await first).error, undefined);
+  assert.equal((await second).error, undefined);
+  assert.equal(refreshes, 1);
+  assert.equal(store.getState().auth.generation, generation);
+  assert.equal(store.getState().auth.accessToken, renewed);
+  assert.equal(store.resources.live, live);
+});
+
+test("a late 401 reuses a renewed token and sends no duplicate renewal", async (t) => {
+  const access = browserToken("old");
+  const renewed = browserToken("renewed");
+  const late = deferred();
+  let staleRequests = 0;
+  let refreshes = 0;
+  const f = fixture(t, async (config) => {
+    if (config.url.endsWith("/refresh")) {
+      refreshes++;
+      return body(renewed);
+    }
+    if (config.headers.Authorization === `Bearer ${access}`) {
+      if (++staleRequests === 1) await late.promise;
+      return { httpError: 401 };
+    }
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`);
+  });
+  const store = f.store();
+  startBrowserSession(store, access, Date.now() + 100_000);
+  const first = protectedRequest(store);
+  await until(() => staleRequests === 1);
+  assert.equal((await protectedRequest(store)).error, undefined);
+  late.resolve();
+  assert.equal((await first).error, undefined);
+  assert.equal(refreshes, 1);
+});
+
+test("a transient renewal error preserves the deck and a terminal renewal clears it", async (t) => {
+  let code = 500;
+  const f = fixture(t, async (config) => {
+    if (config.url.endsWith("/refresh")) return { httpError: code };
+  });
+  const store = f.store();
+  const generation = startBrowserSession(store, browserToken("old"), Date.now() - 100);
+  const aborted = AbortSignal.abort();
+  assert.equal((await protectedRequest(store, aborted)).error.status, "CANCELLED");
+  assert.equal(f.calls.length, 0);
+  store.dispatch(deckSelected({ id: USER, filename: "deck.pdf" }));
+  assert.equal((await protectedRequest(store)).error.status, "NETWORK_ERROR");
+  assert.equal(store.getState().auth.generation, generation);
+  assert.equal(store.getState().workspace.deck?.id, USER);
+  code = 401;
+  await protectedRequest(store);
+  assert.equal(store.getState().auth.accessToken, null);
+  assert.equal(store.getState().workspace.deck, null);
+});
+
+test("bootstrap restores from renewal after the previous access cookie expires", async (t) => {
+  const access = browserToken("renewed");
+  const f = fixture(t, async (config) => {
+    if (config.url.endsWith("/refresh")) return body(access);
+  });
+  const store = f.store();
+  await store.dispatch(restoreSession());
+  assert.equal(store.getState().auth.accessToken, access);
+  assert.equal(store.getState().auth.browserSessionId, browserSessionId);
+  assert.equal(store.getState().workspace.deck, null);
+  assert.deepEqual(f.calls.map((call) => call.url), ["/v1/users/auth/session", "/v1/users/auth/refresh"]);
+});
+
+test("logout wins against a pending refresh response and clears live resources", async (t) => {
+  const gate = deferred();
+  const f = fixture(t, async (config) => {
+    if (config.url.endsWith("/refresh")) {
+      await gate.promise;
+      return body(browserToken("late"));
+    }
+  });
+  const store = f.store();
+  startBrowserSession(store, browserToken("old"), Date.now() - 100);
+  let closed = false;
+  store.resources.setLive({ close() { closed = true; } });
+  const pending = protectedRequest(store);
+  await until(() => f.calls.length === 1);
+  const signedOut = store.dispatch(logout());
+  assert.equal(store.getState().auth.accessToken, null);
+  assert.equal(closed, true);
+  gate.resolve();
+  await pending;
+  await signedOut;
+  assert.equal(store.getState().auth.accessToken, null);
+  assert.deepEqual(f.calls.map((call) => call.url), ["/v1/users/auth/refresh", "/v1/users/auth/logout"]);
+});
+
+test("renewal does not adopt a replacement browser grant from another tab", async (t) => {
+  const f = fixture(t, async (config) => {
+    if (config.url.endsWith("/refresh")) return body(browserToken("replacement", "another-grant"));
+  });
+  const store = f.store();
+  startBrowserSession(store, browserToken("old"), Date.now() - 100);
+  await protectedRequest(store);
+  assert.equal(store.getState().auth.accessToken, null);
 });

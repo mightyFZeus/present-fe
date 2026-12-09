@@ -68,7 +68,8 @@ No agent has performed a real sign-in, uploaded a deck, or activated a microphon
 The file input and drop target send one multipart `document` field. Local checks
 accept PDF/PPTX, at most 20 MiB file bytes and 255 UTF-8 filename bytes. The backend
 limits the **whole multipart body** to 20 MiB and enforces slide/page capacity; allow
-space for the multipart overhead. Cancellation prevents late upload completion
+space for the multipart overhead. The upload request allows 110 seconds.
+Cancellation prevents late upload completion
 from selecting a deck. Queued/processing status polls every 1.5 seconds; ready or
 failed stops polling. Failed preparation displays the server's safe error.
 
@@ -264,3 +265,23 @@ A successful upload keeps the presenter on `/workspace`. The refreshed library
 shows the saved card and its preparation state. Queued and processing cards show
 Cadence and cannot open. Once the deck is ready, its link opens the presenter.
 Upload completion does not navigate or start microphone capture.
+
+
+## Session transcripts
+
+The presenter workspace lists saved transcripts beneath Recent speech. Each row
+shows the session date, state, and passage count. Select View transcript to open
+the saved text in a modal. Select Close in the top-right corner or press Escape
+to return to the session list. Select Download transcript to save a text file.
+Both actions use the same authenticated request. The reader keeps text in
+component state and clears it when it closes, the deck or account changes, or
+Presentation view starts. Closing the reader cancels its pending request.
+Transcript metadata uses the shared RTK Query API.
+
+Hold and Resume retain one transcript ID, including after a failed reconnection.
+Stop closes that transcript and clears the retained ID before the next Start.
+Opening a deck can load transcript history without starting the microphone.
+Presentation view hides the transcript panel from the audience-facing surface.
+A download contains saved finalized speech. A last unfinished phrase is omitted.
+The server stores text only. Deleting the saved deck also removes its transcripts.
+Deploy the transcript database migration and API before this frontend release.

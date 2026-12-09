@@ -1,6 +1,6 @@
 import "./landing.css";
 import { LandingMotion } from "./LandingMotion";
-import { landingDisplay, landingSans } from "./landingFont";
+import { landingSans } from "./landingFont";
 import { LandingHeader } from "./LandingHeader";
 import { LandingHero } from "./LandingHero";
 import { LandingBenefits } from "./LandingBenefits";
@@ -15,7 +15,6 @@ export function LandingPage() {
   return <div className={[
     "present-landing",
     landingSans.variable,
-    landingDisplay.variable,
   ].join(" ")}>
     <a className="landing-skip-link" href="#main-content">Skip to content</a>
     <LandingMotion />

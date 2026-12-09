@@ -3,8 +3,8 @@
 ## Manrope
 
 Manrope is by the Manrope Project Authors. The unmodified Latin variable WOFF2
-asset (weights 400–800, 24,532 bytes) is the display and body family on
-the public landing page only. It is loaded with `next/font/local` and scoped via
+asset (weights 400–800, 24,532 bytes) is the body and control family on
+the landing and pricing pages. It is loaded with `next/font/local` and scoped via
 `--font-landing-sans`; login and workspace typography remain independent.
 
 - [Official Google Fonts catalog](https://fonts.google.com/specimen/Manrope)
@@ -15,15 +15,10 @@ the public landing page only. It is loaded with `next/font/local` and scoped via
 
 The SIL Open Font License 1.1 is included in `Manrope-OFL.txt`.
 
-## Petrona italic
+## Instrument Serif
 
-Petrona is by the Petrona Project Authors. This unmodified Latin variable italic
-asset (weights 400–600) supplies brief human emphasis, not primary body copy.
+Instrument Serif supplies display headings and italic emphasis across the site.
+The regular and italic WOFF2 files are unmodified and stored in `src/app/fonts/`
+with `InstrumentSerif-OFL.txt`.
 
-- [Google Fonts catalog](https://fonts.google.com/specimen/Petrona)
-- [Official stylesheet](https://fonts.googleapis.com/css2?family=Petrona:ital,wght@1,400..600&display=swap)
-- [Exact asset](https://fonts.gstatic.com/s/petrona/v38/mtG44_NXL7bZo9XXgXdot0MV8ia-Fg.woff2)
-- [Upstream license](https://github.com/google/fonts/blob/main/ofl/petrona/OFL.txt)
-
-Its license remains in `OFL.txt`. Both font files are self-hosted. Visitors make no
-font request to Google, and builds need no external font download.
+- [Official source and license](https://github.com/Instrument/instrument-serif/tree/65c0ef225f386a3c7e87570a4aa9cc0262c2fd81)

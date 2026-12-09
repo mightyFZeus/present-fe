@@ -1,5 +1,5 @@
 import type { AppStore } from "@/store/store";
-import { connectLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
+import { connectLiveSession, finishLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
 import { sessionCleared } from "@/features/auth/authSlice";
 import { presentationsApi } from "@/features/presentations/presentationsApi";
 import { micChanged, micLevel, snapshotChanged } from "@/features/workspace/workspaceSlice";
@@ -40,7 +40,7 @@ export class CaptureController {
   detach(stopTransport = true) {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
-    if (stopTransport) this.stop();
+    if (stopTransport) this.stop(false);
     else if (this.operation) this.dispose(this.operation);
   }
 
@@ -48,14 +48,16 @@ export class CaptureController {
     const state = this.store.getState();
     return this.operation === op && !op.cancelled && state.auth.generation === op.auth &&
       state.workspace.deckIntent === op.deck && !!state.auth.accessToken &&
-      !!state.auth.expiresAt && state.auth.expiresAt > Date.now() &&
+      (!!state.auth.browserSessionId || (state.auth.expiresAt ?? 0) > Date.now()) &&
       (!op.sessionId || (state.live.session?.sessionId === op.sessionId && Date.parse(state.live.session.expiresAt) > Date.now()));
   }
   private valid(op: Operation) {
     if (this.owned(op)) return true;
     this.dispose(op, false);
     const auth = this.store.getState().auth;
-    if (auth.accessToken && auth.expiresAt && auth.expiresAt <= Date.now()) this.store.dispatch(sessionCleared({ reason: "Session expired." }));
+    if (!auth.browserSessionId && auth.accessToken && (auth.expiresAt ?? 0) <= Date.now()) {
+      this.store.dispatch(sessionCleared({ reason: "Session expired." }));
+    }
     return false;
   }
   private dispose(op: Operation, abortConnection = true) {
@@ -80,7 +82,7 @@ export class CaptureController {
       !!state.auth.accessToken && (!op.sessionId || state.live.session?.sessionId === op.sessionId);
     this.dispose(op, false);
     if (!active) return;
-    if (state.auth.expiresAt && state.auth.expiresAt <= Date.now()) {
+    if (!state.auth.browserSessionId && (state.auth.expiresAt ?? 0) <= Date.now()) {
       this.store.dispatch(sessionCleared({ reason: "Session expired." }));
       return;
     }
@@ -102,7 +104,7 @@ export class CaptureController {
     const state = this.store.getState();
     const deck = state.workspace.deck; const snapshot = state.workspace.snapshot;
     const ready = deck ? presentationsApi.endpoints.getPresentation.select(deck.id)(state).data?.status === "ready" : false;
-    if (!state.auth.accessToken || !ready || !deck || !snapshot) return;
+    if (!state.auth.accessToken || !ready || !deck || !snapshot || state.live.status === "stopping") return;
     if (this.operation) this.dispose(this.operation);
     void this.store.dispatch(stopLiveSession());
     let context: AudioContext;
@@ -129,7 +131,13 @@ export class CaptureController {
       // then rebind this operation's live cleanup immediately after that transition.
       op.unbindLive?.(); op.unbindLive = undefined;
       this.store.dispatch(micChanged({ status: "connecting" }));
-      const connection = this.store.dispatch(connectLiveSession({ presentationId: deck.id, snapshot: next }));
+      const connection = this.store.dispatch(connectLiveSession({
+        presentationId: deck.id,
+        snapshot: next,
+        transcriptId: state.live.presentationId === deck.id &&
+          (state.workspace.mic.status === "held" || state.workspace.mic.status === "error") ?
+          state.live.transcriptId ?? undefined : undefined,
+      }));
       op.abort = connection.abort;
       if (!this.valid(op)) { connection.abort(); return; }
       op.unbindLive = this.store.resources.registerCleanup("live", () => this.externalStop(op));
@@ -203,9 +211,10 @@ export class CaptureController {
     this.markHeld();
     this.store.dispatch(micChanged({ status: "held", error: message }));
   }
-  stop() {
+  stop(graceful = true) {
     if (this.operation) this.dispose(this.operation);
-    void this.store.dispatch(stopLiveSession()); this.markHeld();
+    void this.store.dispatch(finishLiveSession({ graceful }));
+    this.markHeld();
     this.store.dispatch(micChanged({ status: "off" }));
   }
 }

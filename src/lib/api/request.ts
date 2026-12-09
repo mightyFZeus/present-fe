@@ -1,6 +1,7 @@
 import axios from "axios";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { sessionCleared } from "@/features/auth/authSlice";
+import { creditLimitMessage, creditLimitReached } from "@/features/credits/creditNoticeSlice";
 import type { ApiRuntime } from "./ApiRuntime";
 import type { ApiResult, AxiosQueryArgs } from "./apiTypes";
 import { isRecord } from "./responseHelpers";
@@ -28,63 +29,102 @@ export async function request(
   const generation = auth.generation;
   const meta = { generation };
   const authenticated = args.authenticated !== false;
-  const token = auth.accessToken;
+  const renewable = authenticated && !!auth.browserSessionId;
   if (!runtime.origin || !args.url.startsWith("/") || args.url.startsWith("//") ||
       args.url.includes("\\") || new URL(args.url, runtime.origin).origin !== runtime.origin) {
     return { error: { status: "CONFIGURATION_ERROR", message: "Configure a valid HTTP backend origin and relative endpoint." }, meta };
   }
-  if (authenticated && (!token || !auth.expiresAt || auth.expiresAt <= Date.now())) {
-    if (token && runtime.isCurrent(generation)) context.dispatch(sessionCleared({ reason: "Session expired." }));
-    return { error: { status: 401, message: "Sign in to continue." }, meta };
-  }
   const cookieEndpoint = args.url === "/v1/users/auth/google" ||
-    args.url === "/v1/users/auth/session" || args.url === "/v1/users/auth/logout";
+    args.url === "/v1/users/auth/session" || args.url === "/v1/users/auth/refresh" ||
+    args.url === "/v1/users/auth/logout";
   if (args.cookieSession && (!cookieEndpoint || authenticated)) {
     return { error: { status: "CONFIGURATION_ERROR", message: "Invalid browser session request." }, meta };
   }
-  // Cookie mutation responses must finish before releasing their ordering lock.
-  // A local logout/reset invalidates Redux results, but must not abort this HTTP
-  // exchange and let a newer Set-Cookie response overtake it.
+  // A cookie write must finish before the ordering lock releases.
   const mutation = args.cookieSession && args.method === "POST";
   const scope = mutation ? undefined : runtime.requestSignal(context.signal);
-  try {
-    const response = await runtime.client.request({
-      baseURL: runtime.origin,
-      url: args.url,
-      method: args.method ?? "GET",
-      data: args.data,
-      responseType: args.responseType ?? "json",
-      timeout: args.timeoutMs ?? 15_000,
-      headers: authenticated ? { Authorization: `Bearer ${token}` } : undefined,
-      signal: scope?.signal,
-      withCredentials: args.cookieSession === true,
-    });
-    if (!runtime.isCurrent(generation) || scope?.signal.aborted) {
-      return { error: { status: "STALE_SESSION", message: "The session changed." }, meta };
-    }
-    if (authenticated && runtime.auth().expiresAt! <= Date.now()) {
-      context.dispatch(sessionCleared({ reason: "Session expired." }));
-      return { error: { status: 401, message: "Session expired." }, meta };
-    }
-    return { data: response.data, meta: { ...meta, status: response.status } };
-  } catch (error: unknown) {
+  const stateError = (): ApiResult | undefined => {
     if (!runtime.isCurrent(generation)) {
       return { error: { status: "STALE_SESSION", message: "The session changed." }, meta };
     }
-    if (axios.isCancel(error) || scope?.signal.aborted) {
+    if (scope?.signal.aborted) {
       return { error: { status: "CANCELLED", message: "The request was cancelled." }, meta };
     }
-    if (axios.isAxiosError(error)) {
-      const message = await errorMessage(error.response?.data);
-      if (!runtime.isCurrent(generation)) {
-        return { error: { status: "STALE_SESSION", message: "The session changed." }, meta };
+  };
+  const unavailable = (): ApiResult => ({
+    error: { status: "NETWORK_ERROR", message: "The session could not be renewed. Please retry." },
+    meta,
+  });
+  const validAccess = () => {
+    const current = runtime.auth();
+    return !!current.accessToken && (current.expiresAt ?? 0) > Date.now();
+  };
+  const send = async (token: string | null, canRetry: boolean): Promise<ApiResult> => {
+    try {
+      const response = await runtime.client.request({
+        baseURL: runtime.origin,
+        url: args.url,
+        method: args.method ?? "GET",
+        data: args.data,
+        responseType: args.responseType ?? "json",
+        timeout: args.timeoutMs ?? 15_000,
+        headers: authenticated ? { Authorization: `Bearer ${token}` } : undefined,
+        signal: scope?.signal,
+        withCredentials: args.cookieSession === true,
+      });
+      const error = stateError();
+      if (error) return error;
+      if (authenticated && !renewable && !validAccess()) {
+        context.dispatch(sessionCleared({ reason: "Session expired." }));
+        return { error: { status: 401, message: "Session expired." }, meta };
       }
-      if (authenticated && error.response?.status === 401 && runtime.auth().accessToken === token) {
-        context.dispatch(sessionCleared({ reason: "Session expired. Sign in again." }));
+      return { data: response.data, meta: { ...meta, status: response.status } };
+    } catch (error: unknown) {
+      const interrupted = stateError();
+      if (interrupted) return interrupted;
+      if (axios.isCancel(error)) {
+        return { error: { status: "CANCELLED", message: "The request was cancelled." }, meta };
       }
-      return { error: { status: error.response?.status ?? "NETWORK_ERROR", message }, meta };
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        if (authenticated && status === 401 && canRetry && renewable) {
+          const newer = runtime.auth().accessToken !== token && validAccess();
+          const renewed = newer || await runtime.refreshAccess();
+          const interrupted = stateError();
+          if (interrupted) return interrupted;
+          if (!renewed || !validAccess()) return unavailable();
+          return send(runtime.auth().accessToken, false);
+        }
+        const message = await errorMessage(error.response?.data);
+        const interrupted = stateError();
+        if (interrupted) return interrupted;
+        if (authenticated && status === 409 && message === creditLimitMessage) {
+          context.dispatch(creditLimitReached());
+        }
+        if (authenticated && status === 401 && runtime.auth().accessToken === token) {
+          context.dispatch(sessionCleared({ reason: "Session expired. Sign in again." }));
+        }
+        return { error: { status: status ?? "NETWORK_ERROR", message }, meta };
+      }
+      return { error: { status: "NETWORK_ERROR", message: "The backend is unavailable." }, meta };
     }
-    return { error: { status: "NETWORK_ERROR", message: "The backend is unavailable." }, meta };
+  };
+  try {
+    const interrupted = stateError();
+    if (interrupted) return interrupted;
+    const expired = authenticated && !validAccess();
+    if (expired) {
+      if (renewable) {
+        const renewed = await runtime.refreshAccess();
+        const interrupted = stateError();
+        if (interrupted) return interrupted;
+        if (!renewed || !validAccess()) return unavailable();
+      } else {
+        if (auth.accessToken) context.dispatch(sessionCleared({ reason: "Session expired." }));
+        return { error: { status: 401, message: "Sign in to continue." }, meta };
+      }
+    }
+    return await send(runtime.auth().accessToken, !expired);
   } finally {
     scope?.release();
   }

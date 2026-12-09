@@ -26,10 +26,11 @@ reserved for primary actions, active selection and listening state.
 
 ## Typography and spacing
 
-For the workspace, use the native system sans stack. Body 14px, supporting labels 12–13px, section
-headings 16px, workspace title 24px and empty-stage heading 24px. Avoid oversized
-marketing typography. Limit explanatory copy to about 65ch. Use a 4px spacing base
-with varied 12/16/20/24/32px gaps according to hierarchy.
+Use Instrument Serif for the sign-in, library, and slide preview titles. Use the
+native system sans stack for the workspace body, controls, and smaller headings.
+Body text is 14px, supporting labels are 12–13px, and section headings are 16px.
+Limit explanatory copy to about 65ch. Use a 4px spacing base with varied
+12/16/20/24/32px gaps according to hierarchy.
 
 ## Structure
 
@@ -110,12 +111,12 @@ those principles; do not copy layouts, claims, branding or content.
 ### Landing tokens
 
 Plain CSS custom properties scoped to `.present-landing` are the adapter.
-Manrope, from the official Google Fonts distribution, is the display/body family.
-The 24,532-byte unmodified Latin variable font (400–800) is self-hosted through
-`next/font/local`, with its SIL OFL 1.1 license and exact source/hash recorded in
-`src/features/landing/fonts/`. Petrona italic remains a brief human emphasis,
-including “naturally”, rather than the primary text family. Fonts are loaded only
-by the landing component, not by the root layout.
+Instrument Serif is the display family for landing and pricing headlines. Use
+regular 400 for headings and the matching italic for emphasis. The site hosts
+both WOFF2 files and the SIL Open Font License in `src/app/fonts/`. The browser
+loads each style when the page uses it. Manrope remains the family for body
+text, navigation, buttons, and the demo slide. Its source and license are in
+`src/features/landing/fonts/`.
 
 The type scale has ratio 1.25 and base 16px:
 
@@ -128,9 +129,9 @@ The type scale has ratio 1.25 and base 16px:
 | `--landing-type-4` | 39.0625px | Mobile headings |
 | `--landing-type-5` | 48.828125px | Section display |
 
-The responsive hero extends to 92px; compact metadata uses 12–14px. Manrope
-tracking is optical, roughly -0.02 to -0.035em for display, with body text at normal
-tracking. Body measure stays at or below 65ch. Use weights 400–700 for the page.
+The hero grows with the viewport. Display tracking ranges from -0.01 to
+-0.015em, and body text uses normal tracking. Compact metadata uses 12–14px.
+Keep body text at or below 65ch.
 
 The established charcoal/mint palette stays dominant: about 60% dark neutral, 30%
 recessed/surface and paper explanation, 10% mint emphasis. Defined edges replace

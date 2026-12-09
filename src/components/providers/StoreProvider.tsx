@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Provider } from "react-redux";
 import { setupListeners } from "@reduxjs/toolkit/query";
 import { makeStore } from "@/store/store";
+import { CreditNoticeDialog } from "@/features/credits/CreditNoticeDialog";
 import { AuthSessionController } from "@/features/auth/AuthSessionController";
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -17,5 +18,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       session.detach();
     };
   }, [store]);
-  return <Provider store={store}>{children}</Provider>;
+  return <Provider store={store}>
+    {children}
+    <CreditNoticeDialog />
+  </Provider>;
 }

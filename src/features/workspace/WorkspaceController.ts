@@ -66,7 +66,7 @@ export class WorkspaceController {
     this.ensureSavedAvailable(presentation.id);
     const change = this.store.getState().workspace.savedChanges[presentation.id];
     this.cancelUpload();
-    this.capture.stop();
+    this.capture.stop(false);
     this.assets.clear();
     this.slides = [];
     this.bridge.setSlides([]);
@@ -129,7 +129,7 @@ export class WorkspaceController {
         }
       }));
       if (state.workspace.deck?.id !== id) return;
-      this.capture.stop();
+      this.capture.stop(false);
       this.assets.clear();
       this.slides = [];
       this.bridge.setSlides([]);
@@ -213,7 +213,7 @@ export class WorkspaceController {
     const state = this.store.getState();
     if (state.auth.generation !== generation || state.workspace.deck?.id !== id ||
       state.workspace.deckIntent !== intent) return false;
-    this.capture.stop();
+    this.capture.stop(false);
     this.assets.clear();
     this.slides = [];
     this.bridge.setSlides([]);
@@ -244,7 +244,7 @@ export class WorkspaceController {
     try {
       const presentation = await task.unwrap();
       if (!current()) return;
-      this.assets.clear(); this.slides = []; this.capture.stop();
+      this.assets.clear(); this.slides = []; this.capture.stop(false);
       this.store.dispatch(deckSelected({ id: presentation.id, filename: presentation.filename }));
       this.store.dispatch(uploadFinished());
       return presentation;

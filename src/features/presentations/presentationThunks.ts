@@ -1,6 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { AppStore } from "@/store/store";
 import type { ApiThunkConfig } from "@/lib/api/thunkTypes";
+import { creditPreparationsObserved } from "@/features/credits/creditNoticeSlice";
 import { request } from "@/lib/api/request";
 import { invalidResponse, presentationPath, unwrapData, uuid } from "@/lib/api/responseHelpers";
 import { assetLoaded, assetRemoved } from "./assetsSlice";
@@ -18,10 +19,16 @@ const uploadRequest = createAsyncThunk<
   const data = new FormData();
   data.append("document", file);
   // The browser/Axios sets multipart Content-Type and its boundary.
-  const result = await request({ url: "/v1/presentations", method: "POST", data }, context);
+  const result = await request({
+    url: "/v1/presentations",
+    method: "POST",
+    data,
+    timeoutMs: 110_000,
+  }, context);
   if (result.error) return context.rejectWithValue(result.error);
   const presentation = unwrapData<Presentation>(result.data);
   if (!presentation) return context.rejectWithValue(invalidResponse());
+  context.dispatch(creditPreparationsObserved([presentation]));
   context.dispatch(presentationsApi.util.invalidateTags([{ type: "Presentations", id: "LIST" }]));
   return presentation;
 });

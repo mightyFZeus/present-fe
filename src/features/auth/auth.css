@@ -3,7 +3,13 @@
 .auth-page .auth-login { width: min(100%, 420px); box-sizing: border-box; padding: 38px 30px 36px; text-align: center; background: var(--surface); border: 1px solid oklch(0.89 0.012 225); border-radius: 18px; box-shadow: 0 14px 48px -24px oklch(0.3 0.025 225 / .22); }
 .auth-page .auth-brand { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--ink); text-decoration: none; font-size: 22px; font-weight: 600; letter-spacing: -0.04em; margin-bottom: 25px; }
 .auth-page .auth-brand-mark { display: grid; place-items: center; width: 36px; height: 36px; color: var(--accent); background: var(--accent-tint); border-radius: 9px; }
-.auth-page .auth-login h1 { font-size: 27px; line-height: 1.2; font-weight: 600; letter-spacing: -0.04em; margin: 0 0 12px; }
+.auth-page .auth-login h1 {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.15;
+}
 .auth-page .auth-intro { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 0 auto 28px; max-width: 29ch; }
 .auth-page .auth-google-sign-in { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .auth-page .auth-google-button { min-height: 44px; display: flex; justify-content: center; align-items: center; }
@@ -20,5 +26,5 @@
 @media (max-width: 380px) {
   .auth-page { padding: 24px 18px; }
   .auth-page .auth-login { padding: 30px 20px; }
-  .auth-page .auth-login h1 { font-size: 25px; }
+  .auth-page .auth-login h1 { font-size: 30px; }
 }

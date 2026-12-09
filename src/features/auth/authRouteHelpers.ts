@@ -6,7 +6,7 @@ export type AuthRouteStatus = "restoring" | "authenticated" | "unauthenticated";
 export function authRouteStatus(auth: AuthState, now = Date.now()): AuthRouteStatus {
   if (auth.restoreStatus !== "ready") return "restoring";
   return auth.accessToken && auth.user && auth.expiresAt !== null &&
-    Number.isFinite(auth.expiresAt) && auth.expiresAt > now
+    Number.isFinite(auth.expiresAt) && (auth.expiresAt > now || !!auth.browserSessionId)
     ? "authenticated" : "unauthenticated";
 }
 
