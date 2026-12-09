@@ -9,11 +9,12 @@ const load = createRequire(import.meta.url);
 load.extensions[".css"] = (module) => { module.exports = {}; };
 const React = load("react");
 const { renderToStaticMarkup } = load("react-dom/server");
-const { Provider } = load("react-redux");
+const { Provider, useSelector, useStore } = load("react-redux");
 const { AppRouterContext } = await import("vinext/shims/internal/app-router-context");
 const { makeStore } = load("../src/store/store.ts");
 const { api } = load("../src/store/services/api.ts");
 const { AuthGate } = load("../src/features/auth/AuthGate.tsx");
+const { StoreProvider } = load("../src/components/providers/StoreProvider.tsx");
 // The home link is a DOM boundary, not the auth route under test. Preserve its
 // anchor semantics without running Next's browser-only intersection/prefetch
 // effects when these actual route components are committed through server HTML.
@@ -21,6 +22,7 @@ const linkId = load.resolve("next/link");
 const originalLink = load(linkId);
 load.cache[linkId].exports = { __esModule: true, default: ({ children, ...props }) => React.createElement("a", props, children) };
 const { LoginScreen } = load("../src/features/auth/LoginScreen.tsx");
+const { WorkspaceInvite } = load("../src/features/workspace/WorkspaceInvite.tsx");
 load.cache[linkId].exports = originalLink;
 const { authRouteStatus } = load("../src/features/auth/authRouteHelpers.ts");
 const { sessionEstablished, sessionCleared, restoreFinished, signInStarted, signInFailed } = load("../src/features/auth/authSlice.ts");
@@ -50,6 +52,51 @@ function renderer(t,store){
  const render=(element)=>{effects=[];const html=renderToStaticMarkup(React.createElement(AppRouterContext.Provider,{value:router},React.createElement(Provider,{store},element)));return {html,effects:[...effects]};};
  return {render,replacements,commit:(result)=>{for(const effect of result.effects)effect();}};
 }
+
+test("the invitation asks for email and temporary password before the password change", (t) => {
+  const { store } = fixture(t);
+  readyAnonymous(store);
+
+  let stage = "sign-in";
+  const useState = React.useState;
+  t.mock.method(React, "useState", (initial) => useState(initial === "loading" ? stage : initial));
+  const renderInvite = () => renderToStaticMarkup(React.createElement(Provider, { store },
+    React.createElement(WorkspaceInvite),
+  ));
+
+  const signIn = renderInvite();
+  assert.match(signIn, /<input(?=[^>]*name="email")[^>]*type="email"/);
+  assert.match(signIn, /<input(?=[^>]*name="temporaryPassword")[^>]*type="password"/);
+  assert.match(signIn, /<button(?=[^>]*type="button")[^>]*aria-label="Show temporary password"/);
+  assert.doesNotMatch(signIn, /name="password"|name="firstName"|Google|Create an account/);
+
+  stage = "new-password";
+  const change = renderInvite();
+  assert.match(change, /Change your temporary password/);
+  assert.match(change, /Use at least 8 characters/);
+  assert.match(change, /<input(?=[^>]*name="password")(?=[^>]*type="password")[^>]*minLength="8"/);
+  assert.match(change, /<input(?=[^>]*name="confirmation")(?=[^>]*type="password")[^>]*minLength="8"/);
+  assert.match(change, /aria-label="Show new password"/);
+  assert.match(change, /aria-label="Show password confirmation"/);
+  assert.doesNotMatch(change, /name="temporaryPassword"|Google/);
+});
+
+test("a late hydrating page reads the initial session snapshot", (t) => {
+  function LatePage() {
+    const store = useStore();
+    // Simulate session restoration before the suspended page hydrates.
+    authenticate(store);
+    t.after(() => store.dispatch(sessionCleared()));
+    assert.equal(authRouteStatus(store.getState().auth), "authenticated");
+    const status = useSelector((state) => authRouteStatus(state.auth));
+    return React.createElement("p", null, status);
+  }
+
+  const html = renderToStaticMarkup(React.createElement(StoreProvider, null,
+    React.createElement(LatePage),
+  ));
+  assert.match(html, /<p>restoring<\/p>/);
+});
 
 test("actual AuthGate never mounts workspace during bootstrap, then admits verified restoration",async(t)=>{
  const pending=deferred();const f=fixture(t,async()=>pending.promise);const r=renderer(t,f.store);let mounts=0;

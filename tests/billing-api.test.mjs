@@ -11,10 +11,13 @@ process.env.NEXT_PUBLIC_API_BASE_URL = "http://localhost:8080";
 const load = createRequire(import.meta.url);
 load.extensions[".css"] = () => {};
 const { setNavigationContext } = load("next/navigation");
-const { BillingPage } = load("../src/features/billing/BillingPage.tsx");
+const { BillingPage, UpgradeReview } = load("../src/features/billing/BillingPage.tsx");
+const billingHooks = load("../src/features/billing/billingApi.ts");
+const appHooks = load("../src/store/hooks.ts");
+const profileHooks = load("../src/features/profile/profileApi.ts");
 const { makeStore } = load("../src/store/store.ts");
 const { sessionEstablished, sessionCleared } = load("../src/features/auth/authSlice.ts");
-const { billingApi } = load("../src/features/billing/billingApi.ts");
+const { billingApi, currentPlanName } = load("../src/features/billing/billingApi.ts");
 
 const owner = "11111111-1111-4111-8111-111111111111";
 const reference = "prezntly-22222222-2222-4222-8222-222222222222";
@@ -102,11 +105,15 @@ test("a top-up checkout shows the price and starts its own Paystack payment", as
 test("the Paystack return redirects to Workspace only once the API reports payment", async (t) => {
   const reference = "prezntly-topup-22222222-2222-4222-8222-222222222222";
   const url = `/v1/billing/payments/${reference}`;
-  const responses = { [url]: { reference, status: "pending" } };
+  const responses = {
+    [url]: { reference, status: "pending" },
+    "/v1/billing/subscription": { ...subscription, status: "active", plan: "starter" },
+  };
   const store = fixture(t, responses);
   const receipt = store.dispatch(billingApi.endpoints.getBillingPayment.initiate(reference));
-  t.after(() => receipt.unsubscribe());
-  await receipt.unwrap();
+  const plan = store.dispatch(billingApi.endpoints.getBillingSubscription.initiate(owner));
+  t.after(() => { receipt.unsubscribe(); plan.unsubscribe(); });
+  await Promise.all([receipt.unwrap(), plan.unwrap()]);
 
   setNavigationContext({
     pathname: "/billing/return",
@@ -128,12 +135,20 @@ test("the Paystack return redirects to Workspace only once the API reports payme
     return html;
   }
 
-  assert.match(renderPayment(), /Waiting for Paystack to confirm/);
+  const pendingPage = renderPayment();
+  assert.match(pendingPage, /Waiting for Paystack to confirm/);
+  assert.match(pendingPage, /Current plan <strong>Starter<\/strong>/);
   assert.deepEqual(destinations, []);
 
   responses[url] = { reference, status: "superseded" };
   await receipt.refetch().unwrap();
   assert.match(renderPayment(), /This checkout is closed/);
+  assert.deepEqual(destinations, []);
+
+  responses[url] = { reference, status: "review_required" };
+  await receipt.refetch().unwrap();
+  assert.match(renderPayment(), /cannot be applied to the original billing cycle/);
+  assert.match(renderPayment(), new RegExp(reference));
   assert.deepEqual(destinations, []);
 
   responses[url] = { reference, status: "paid" };
@@ -142,10 +157,114 @@ test("the Paystack return redirects to Workspace only once the API reports payme
   assert.deepEqual(destinations, ["/workspace"]);
 });
 
+test("the current plan uses the active subscription and supports Custom", async (t) => {
+  const path = "/v1/billing/subscription";
+  const responses = { [path]: { ...subscription, status: "active", plan: "custom" } };
+  const store = fixture(t, responses);
+  const plan = store.dispatch(billingApi.endpoints.getBillingSubscription.initiate(owner));
+  t.after(() => plan.unsubscribe());
+
+  assert.equal(currentPlanName(await plan.unwrap()), "Custom");
+  for (const status of ["pending", "expired", "none"]) {
+    responses[path] = { ...subscription, status, plan: status === "none" ? null : "pro" };
+    assert.equal(currentPlanName(await plan.refetch().unwrap()), "Free");
+  }
+  assert.equal(currentPlanName(undefined), undefined);
+});
+
 test("checkout still rejects a URL from a different host", async (t) => {
   const store = fixture(t, {
     "/v1/billing/checkout": { reference, authorizationUrl: "https://example.com/checkout" },
   });
   const request = store.dispatch(billingApi.endpoints.startCheckout.initiate("starter"));
   await assert.rejects(request.unwrap(), { status: "INVALID_RESPONSE" });
+});
+
+test("an active plan shows the saved upgrade quote before continuing to Paystack", async (t) => {
+  const periodEnd = new Date(Date.now() + 60_000).toISOString();
+  const upgrade = {
+    fromPlan: "starter",
+    plan: "pro",
+    amountKobo: 786_516,
+    addedCredits: 1_376.4024375,
+    periodEnd,
+  };
+  const checkout = {
+    reference,
+    authorizationUrl: "https://checkout.paystack.com/test-upgrade",
+    upgrade,
+  };
+  const store = fixture(t, { "/v1/billing/checkout": checkout }, (config) => {
+    assert.deepEqual(JSON.parse(config.data), { plan: "pro" });
+  });
+  assert.deepEqual(await store.dispatch(billingApi.endpoints.startCheckout.initiate("pro")).unwrap(),
+    checkout);
+
+  setNavigationContext({
+    pathname: "/billing",
+    searchParams: new URLSearchParams({ plan: "pro" }),
+    params: {},
+  });
+  t.after(() => setNavigationContext(null));
+
+  const destinations = [];
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { assign: (url) => destinations.push(url) } },
+  });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+    else delete globalThis.window;
+  });
+
+  const state = [];
+  let cursor;
+  t.mock.method(React, "useState", (initial) => {
+    const index = cursor++;
+    if (!(index in state)) state[index] = initial;
+    return [state[index], (next) => { state[index] = next; }];
+  });
+  t.mock.method(React, "useEffect", () => {});
+  t.mock.method(appHooks, "useAppStore", () => store);
+  t.mock.method(appHooks, "useAppSelector", (select) => select(store.getState()));
+  t.mock.method(profileHooks, "useGetProfileQuery", () => ({}));
+  t.mock.method(billingHooks, "useGetBillingSubscriptionQuery", () => ({
+    currentData: { ...subscription, status: "active", plan: "starter", periodEnd },
+  }));
+  const request = t.mock.fn(async () => ({ data: checkout }));
+  t.mock.method(billingHooks, "useStartCheckoutMutation", () => [
+    request,
+    { isLoading: false, reset() {} },
+  ]);
+
+  function renderElement() {
+    cursor = 0;
+    return BillingPage({});
+  }
+  function find(element, predicate) {
+    if (!element || typeof element !== "object") return;
+    if (predicate(element)) return element;
+    for (const child of [element.props?.children].flat(Infinity)) {
+      const match = find(child, predicate);
+      if (match) return match;
+    }
+  }
+
+  const button = find(renderElement(), (node) =>
+    node.type === "button" && node.props.children === "Review upgrade to Pro");
+  assert.ok(button);
+  button.props.onClick();
+  await new Promise(setImmediate);
+  assert.equal(request.mock.callCount(), 1);
+  assert.deepEqual(destinations, []);
+
+  const review = find(renderElement(), (node) => node.type === UpgradeReview);
+  assert.ok(review);
+  assert.equal(review.props.quote, upgrade);
+  const html = renderToStaticMarkup(review);
+  assert.match(html, /Pay ₦7,865\.16 today/);
+  assert.match(html, /1,376\.4 extra credits/);
+  review.props.onContinue();
+  assert.deepEqual(destinations, [checkout.authorizationUrl]);
 });

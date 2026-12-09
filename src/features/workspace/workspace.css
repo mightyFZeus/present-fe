@@ -8,6 +8,19 @@
 .account-name { font-size: 14px; max-width: 220px; }
 .account-name > svg { flex-shrink: 0; color: var(--muted); }
 .account-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-account-plan {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.workspace-account-plan:hover { text-decoration: underline; }
 .signed-out-label { color: var(--muted); font-size: 13px; }
 .backend-status { display: flex; align-items: center; gap: 2px; font-size: 13px; color: var(--muted); }
 .backend-status > span { display: inline-flex; align-items: center; gap: 6px; }

@@ -1,6 +1,7 @@
 import type { AppStore } from "@/store/store";
 import { connectLiveSession, finishLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
 import { sessionCleared } from "@/features/auth/authSlice";
+import { presentationQueryId } from "@/features/workspace/workspaceScope";
 import { presentationsApi } from "@/features/presentations/presentationsApi";
 import { micChanged, micLevel, snapshotChanged } from "@/features/workspace/workspaceSlice";
 
@@ -103,7 +104,7 @@ export class CaptureController {
   async start() {
     const state = this.store.getState();
     const deck = state.workspace.deck; const snapshot = state.workspace.snapshot;
-    const ready = deck ? presentationsApi.endpoints.getPresentation.select(deck.id)(state).data?.status === "ready" : false;
+    const ready = deck ? presentationsApi.endpoints.getPresentation.select(presentationQueryId(deck.id))(state).data?.status === "ready" : false;
     if (!state.auth.accessToken || !ready || !deck || !snapshot || state.live.status === "stopping") return;
     if (this.operation) this.dispose(this.operation);
     void this.store.dispatch(stopLiveSession());

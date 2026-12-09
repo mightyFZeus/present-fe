@@ -3,17 +3,23 @@ import { presentationPath } from "@/lib/api/responseHelpers";
 import type { NavigationProposal, NavigationSnapshot } from "@/features/live/liveTypes";
 import type { Presentation, PresentationPage, PresentationSlide, RetrievalMatch } from "./presentationTypes";
 
+type PresentationQuery = string | { id: string; workspaceId: string };
+
+function scopedPresentation(query: PresentationQuery) {
+  return typeof query === "string" ? { id: query, workspaceId: "" } : query;
+}
+
 export const presentationsApi = api.injectEndpoints({
   endpoints: (build) => ({
-    listPresentations: build.infiniteQuery<PresentationPage, void, string>({
+    listPresentations: build.infiniteQuery<PresentationPage, string | void, string>({
       infiniteQueryOptions: {
         initialPageParam: "",
         getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
       },
-      query: ({ pageParam }) => {
+      query: ({ pageParam, queryArg }) => {
         const query = new URLSearchParams({ limit: "20" });
         if (pageParam) query.set("cursor", pageParam);
-        return { url: `/v1/presentations?${query.toString()}` };
+        return { url: `/v1/presentations?${query.toString()}`, workspaceId: queryArg || "" };
       },
       providesTags: [{ type: "Presentations", id: "LIST" }],
     }),
@@ -39,13 +45,19 @@ export const presentationsApi = api.injectEndpoints({
         { type: "Presentations", id },
       ],
     }),
-    getPresentation: build.query<Presentation, string>({
-      query: (id) => ({ url: presentationPath(id) }),
-      providesTags: (_result, _error, id) => [{ type: "Presentations", id }],
+    getPresentation: build.query<Presentation, PresentationQuery>({
+      query: (args) => {
+        const { id, workspaceId } = scopedPresentation(args);
+        return { url: presentationPath(id), workspaceId };
+      },
+      providesTags: (_result, _error, args) => [{ type: "Presentations", id: scopedPresentation(args).id }],
     }),
-    getPresentationSlides: build.query<PresentationSlide[], string>({
-      query: (id) => ({ url: `${presentationPath(id)}/slides` }),
-      providesTags: (_result, _error, id) => [{ type: "Presentations", id }],
+    getPresentationSlides: build.query<PresentationSlide[], PresentationQuery>({
+      query: (args) => {
+        const { id, workspaceId } = scopedPresentation(args);
+        return { url: `${presentationPath(id)}/slides`, workspaceId };
+      },
+      providesTags: (_result, _error, args) => [{ type: "Presentations", id: scopedPresentation(args).id }],
     }),
     retrievePresentation: build.mutation<RetrievalMatch[], { presentationId: string; query: string }>({
       query: ({ presentationId, query }) => ({

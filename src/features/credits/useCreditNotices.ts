@@ -18,13 +18,13 @@ export function useCreditBalanceNotice(balance: number | null | undefined) {
 
 type PreparationStatus = Pick<PresentationSummary, "id" | "status" | "error">;
 
-export function usePreparationCreditNotice(presentations: readonly PreparationStatus[]) {
+export function usePreparationCreditNotice(presentations: readonly PreparationStatus[], enabled = true) {
   const store = useAppStore();
   const generation = useAppSelector((state) => state.auth.generation);
   useEffect(() => {
     const auth = store.getState().auth;
-    if (presentations.length && auth.accessToken && auth.generation === generation) {
+    if (enabled && presentations.length && auth.accessToken && auth.generation === generation) {
       store.dispatch(creditPreparationsObserved(presentations));
     }
-  }, [generation, presentations, store]);
+  }, [enabled, generation, presentations, store]);
 }

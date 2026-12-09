@@ -31,7 +31,7 @@ export const pricingPlans = [
     credits: 2400,
     pages: 300,
     liveMinutes: 420,
-    description: "For frequent presentations.",
+    description: "For frequent presentations. Invite up to 2 members to present decks you assign.",
     featured: true,
   },
   {
@@ -40,7 +40,7 @@ export const pricingPlans = [
     credits: 5200,
     pages: 700,
     liveMinutes: 900,
-    description: "For teams with more decks to prepare.",
+    description: "For teams with more decks to prepare. Invite up to 5 members to present decks you assign.",
     featured: false,
   },
 ] as const;
@@ -49,7 +49,7 @@ const customPlan = {
   name: "Custom",
   price: "By quote",
   credits: "Agreed allowance",
-  description: "Pricing depends on usage and how many presenters need to go live at once.",
+  description: "Set a member limit and credit allowance that fit your team.",
 };
 
 const sharedFeatures = [
@@ -167,6 +167,14 @@ export function PricingPage() {
                 <th scope="row">Monthly credits</th>
                 {pricingPlans.map((plan) => <td key={plan.name}>{planNumber.format(plan.credits)}</td>)}
                 <td>{customPlan.credits}</td>
+              </tr>
+              <tr>
+                <th scope="row">Invited workspace members</th>
+                <td>Personal workspace</td>
+                <td>Personal workspace</td>
+                <td>Up to 2</td>
+                <td>Up to 5</td>
+                <td>Agreed limit</td>
               </tr>
               {sharedFeatures.map((feature) => <tr key={feature}>
                 <th scope="row">{feature}</th>

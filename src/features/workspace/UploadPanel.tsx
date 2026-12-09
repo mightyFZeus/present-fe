@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useRef, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { FileUp, LoaderCircle, X } from "lucide-react";
 import { useAppSelector, useAppStore } from "@/store/hooks";
 import type { WorkspaceController } from "./WorkspaceController";
-export function UploadPanel({ controller, library = false, onUploaded }: {
+import type { WorkspaceMember } from "./workspacesApi";
+
+export function UploadPanel({ controller, library = false, onUploaded, members }: {
   controller: WorkspaceController;
   library?: boolean;
+  members?: WorkspaceMember[];
   onUploaded?(id: string): void;
 }) {
   const store = useAppStore();
@@ -14,6 +17,7 @@ export function UploadPanel({ controller, library = false, onUploaded }: {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const auth = useAppSelector((state) => !!state.auth.accessToken);
   const upload = useAppSelector((state) => state.workspace.upload);
@@ -21,7 +25,8 @@ export function UploadPanel({ controller, library = false, onUploaded }: {
   const selected = !library && hasSelection;
   const uploadFile = async (file: File) => {
     const generation = store.getState().auth.generation;
-    const operation = controller.upload(file);
+    const selectedIDs = members?.filter((member) => selectedMembers.includes(member.id)).map((member) => member.id);
+    const operation = controller.upload(file, selectedIDs);
     const intent = store.getState().workspace.upload.intent;
     const presentation = await operation;
     const current = store.getState();
@@ -38,6 +43,22 @@ export function UploadPanel({ controller, library = false, onUploaded }: {
   };
   return <section className={`upload-section ${selected ? "has-deck" : ""}`} aria-labelledby="upload-title">
     <div className="section-heading"><h2 id="upload-title">{selected ? "Replace presentation" : "Add a presentation"}</h2></div>
+    {members && <fieldset className="shared-deck-members" disabled={disabled}>
+      <legend>Assign this deck to members</legend>
+      {members.length > 0 ?
+        <p className="supporting">Select the members who can open and present this deck.</p> :
+        <p className="supporting">
+          <a href="#workspace-members-title">Invite a member</a> and wait for them to accept.
+        </p>}
+      {members.map((member) => <label key={member.id}>
+        <input type="checkbox" checked={selectedMembers.includes(member.id)} onChange={(event) => {
+          const checked = event.currentTarget.checked;
+          setSelectedMembers((previous) => checked
+            ? [...previous, member.id] : previous.filter((id) => id !== member.id));
+        }} />
+        {member.name || member.email}
+      </label>)}
+    </fieldset>}
     <div className={`upload-drop ${disabled ? "disabled" : ""}`} onDragOver={(event) => event.preventDefault()} onDrop={drop}>
       <FileUp size={25} strokeWidth={1.5} aria-hidden="true" />
       <p>Choose your deck to prepare its slides.</p>

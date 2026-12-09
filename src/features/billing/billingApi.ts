@@ -1,10 +1,22 @@
 import { invalidResponse, isRecord } from "@/lib/api/responseHelpers";
 import { api } from "@/store/services/api";
 
-export type PaidPlan = "starter" | "pro" | "business";
+export const paidPlans = ["starter", "pro", "business"] as const;
+export type PaidPlan = typeof paidPlans[number];
+
+export const billingPlanNames = {
+  starter: "Starter",
+  pro: "Pro",
+  business: "Business",
+  custom: "Custom",
+} as const;
 
 export function isPaidPlan(plan: unknown): plan is PaidPlan {
-  return plan === "starter" || plan === "pro" || plan === "business";
+  return paidPlans.some((paidPlan) => paidPlan === plan);
+}
+
+export function isHigherPaidPlan(current: PaidPlan, target: PaidPlan) {
+  return paidPlans.indexOf(target) > paidPlans.indexOf(current);
 }
 
 export function isBillingReference(value: unknown): value is string {
@@ -12,28 +24,44 @@ export function isBillingReference(value: unknown): value is string {
     /^prezntly-(?:topup-)?[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(value);
 }
 
+export interface BillingUpgradeQuote {
+  fromPlan: PaidPlan;
+  plan: PaidPlan;
+  amountKobo: number;
+  addedCredits: number;
+  periodEnd: string;
+}
+
 interface Checkout {
   reference: string;
   authorizationUrl: string;
+  upgrade?: BillingUpgradeQuote;
 }
 
 interface Subscription {
   status: "none" | "pending" | "active" | "expired";
-  plan: PaidPlan | null;
+  plan: PaidPlan | "custom" | null;
   periodStart: string | null;
   periodEnd: string | null;
   remainingCredits: number;
   pendingReference: string | null;
 }
 
+export function currentPlanName(subscription: Subscription | undefined) {
+  if (!subscription) return undefined;
+  if (subscription.status !== "active") return "Free";
+  return subscription.plan ? billingPlanNames[subscription.plan] : undefined;
+}
+
 interface Payment {
   reference: string;
-  status: "pending" | "paid" | "superseded";
+  status: "pending" | "paid" | "superseded" | "review_required";
 }
 
 export function isCheckout(value: unknown): value is Checkout {
   if (!isRecord(value) || !isBillingReference(value.reference) ||
-      typeof value.authorizationUrl !== "string") return false;
+      typeof value.authorizationUrl !== "string" ||
+      (value.upgrade !== undefined && !isUpgradeQuote(value.upgrade))) return false;
   try {
     const url = new URL(value.authorizationUrl);
     return url.protocol === "https:" && url.host === "checkout.paystack.com" &&
@@ -41,6 +69,15 @@ export function isCheckout(value: unknown): value is Checkout {
   } catch {
     return false;
   }
+}
+
+function isUpgradeQuote(value: unknown): value is BillingUpgradeQuote {
+  if (!isRecord(value)) return false;
+  const { fromPlan, plan, amountKobo, addedCredits, periodEnd } = value;
+  return isPaidPlan(fromPlan) && isPaidPlan(plan) && isHigherPaidPlan(fromPlan, plan) &&
+    typeof amountKobo === "number" && Number.isSafeInteger(amountKobo) && amountKobo > 0 &&
+    typeof addedCredits === "number" && Number.isFinite(addedCredits) && addedCredits > 0 &&
+    typeof periodEnd === "string" && isDate(periodEnd);
 }
 
 function isDate(value: unknown): value is string | null {
@@ -51,14 +88,15 @@ function isSubscription(value: unknown): value is Subscription {
   if (!isRecord(value)) return false;
   const { status, plan, periodStart, periodEnd, remainingCredits, pendingReference } = value;
   return (status === "none" || status === "pending" || status === "active" || status === "expired") &&
-    (plan === null || isPaidPlan(plan)) && isDate(periodStart) && isDate(periodEnd) &&
+    (plan === null || plan === "custom" || isPaidPlan(plan)) && isDate(periodStart) && isDate(periodEnd) &&
     typeof remainingCredits === "number" && Number.isFinite(remainingCredits) &&
     remainingCredits >= 0 && (pendingReference === null || isBillingReference(pendingReference));
 }
 
 function isPayment(value: unknown, reference: string): value is Payment {
   if (!isRecord(value) || value.reference !== reference) return false;
-  return value.status === "pending" || value.status === "paid" || value.status === "superseded";
+  return value.status === "pending" || value.status === "paid" ||
+    value.status === "superseded" || value.status === "review_required";
 }
 
 export const billingApi = api.injectEndpoints({
@@ -84,7 +122,8 @@ export const billingApi = api.injectEndpoints({
         });
         if (result.error) return { error: result.error };
         const checkout = result.data;
-        return isCheckout(checkout) && checkout.reference.startsWith("prezntly-topup-")
+        return isCheckout(checkout) && !checkout.upgrade &&
+          checkout.reference.startsWith("prezntly-topup-")
           ? { data: checkout }
           : { error: invalidResponse() };
       },

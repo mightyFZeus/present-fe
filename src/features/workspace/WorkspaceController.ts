@@ -1,4 +1,5 @@
 import type { AppStore } from "@/store/store";
+import { currentWorkspaceId, presentationQueryId } from "./workspaceScope";
 import { uploadPresentation } from "@/features/presentations/presentationThunks";
 import type { PresentationSlide, PresentationSummary } from "@/features/presentations/presentationTypes";
 import { presentationsApi } from "@/features/presentations/presentationsApi";
@@ -71,7 +72,7 @@ export class WorkspaceController {
     this.slides = [];
     this.bridge.setSlides([]);
     this.store.dispatch(liveReset());
-    const cached = presentationsApi.endpoints.getPresentation.select(presentation.id)(this.store.getState()).data;
+    const cached = presentationsApi.endpoints.getPresentation.select(presentationQueryId(presentation.id))(this.store.getState()).data;
     const label = latestPresentationLabel(presentation, cached, change && !("deleted" in change) ? change : undefined);
     this.store.dispatch(deckSelected({
       id: presentation.id,
@@ -81,6 +82,7 @@ export class WorkspaceController {
   }
 
   async renameSaved(id: string, filename: string) {
+    const scope = currentWorkspaceId() || undefined;
     const { generation, requestId } = this.beginSavedMutation(id, "rename");
     const task = this.store.dispatch(presentationsApi.endpoints.renamePresentation.initiate({
       presentationId: id,
@@ -91,7 +93,7 @@ export class WorkspaceController {
       const presentation = await task.unwrap();
       if (this.store.getState().auth.generation === generation) {
         void this.store.dispatch(presentationsApi.util.upsertQueryData("getPresentation", id, presentation));
-        this.store.dispatch(presentationsApi.util.updateQueryData("listPresentations", undefined, (draft) => {
+        this.store.dispatch(presentationsApi.util.updateQueryData("listPresentations", scope, (draft) => {
           for (const page of draft.pages) {
             const saved = page.presentations.find((row) => row.id === id);
             if (saved) {
@@ -115,6 +117,7 @@ export class WorkspaceController {
   }
 
   async deleteSaved(id: string) {
+    const scope = currentWorkspaceId() || undefined;
     const { generation, requestId } = this.beginSavedMutation(id, "delete");
     const task = this.store.dispatch(presentationsApi.endpoints.deletePresentation.initiate(id));
     this.mutations.set(id, task);
@@ -123,7 +126,7 @@ export class WorkspaceController {
       const state = this.store.getState();
       if (state.auth.generation !== generation) return;
       this.store.dispatch(savedPresentationDeleted(id));
-      this.store.dispatch(presentationsApi.util.updateQueryData("listPresentations", undefined, (draft) => {
+      this.store.dispatch(presentationsApi.util.updateQueryData("listPresentations", scope, (draft) => {
         for (const page of draft.pages) {
           page.presentations = page.presentations.filter((row) => row.id !== id);
         }
@@ -234,12 +237,12 @@ export class WorkspaceController {
     this.mutations.clear();
   }
 
-  async upload(file: File) {
+  async upload(file: File, memberIds?: string[]) {
     if (!this.store.getState().auth.accessToken) return;
     this.cancelUpload(); this.capture.hold();
     this.store.dispatch(uploadStarted());
     const state = this.store.getState(); const intent = state.workspace.upload.intent; const auth = state.auth.generation;
-    const task = uploadPresentation(this.store, file); this.uploadTask = task;
+    const task = uploadPresentation(this.store, file, memberIds); this.uploadTask = task;
     const current = () => this.store.getState().auth.generation === auth && this.store.getState().workspace.upload.intent === intent;
     try {
       const presentation = await task.unwrap();

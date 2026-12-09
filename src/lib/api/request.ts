@@ -5,6 +5,7 @@ import { creditLimitMessage, creditLimitReached } from "@/features/credits/credi
 import type { ApiRuntime } from "./ApiRuntime";
 import type { ApiResult, AxiosQueryArgs } from "./apiTypes";
 import { isRecord } from "./responseHelpers";
+import { currentWorkspaceId } from "@/features/workspace/workspaceScope";
 
 export interface RequestContext {
   signal: AbortSignal;
@@ -30,13 +31,17 @@ export async function request(
   const meta = { generation };
   const authenticated = args.authenticated !== false;
   const renewable = authenticated && !!auth.browserSessionId;
+  const workspace = authenticated && /^\/v1\/presentations(?:[/?]|$)/.test(args.url)
+    ? args.workspaceId ?? currentWorkspaceId() : "";
+  const memberRequest = !!workspace && workspace !== auth.user?.id;
   if (!runtime.origin || !args.url.startsWith("/") || args.url.startsWith("//") ||
       args.url.includes("\\") || new URL(args.url, runtime.origin).origin !== runtime.origin) {
     return { error: { status: "CONFIGURATION_ERROR", message: "Configure a valid HTTP backend origin and relative endpoint." }, meta };
   }
   const cookieEndpoint = args.url === "/v1/users/auth/google" ||
     args.url === "/v1/users/auth/session" || args.url === "/v1/users/auth/refresh" ||
-    args.url === "/v1/users/auth/logout";
+    args.url === "/v1/users/auth/logout" || args.url === "/v1/users/auth/password" ||
+    args.url === "/v1/users/auth/invite";
   if (args.cookieSession && (!cookieEndpoint || authenticated)) {
     return { error: { status: "CONFIGURATION_ERROR", message: "Invalid browser session request." }, meta };
   }
@@ -68,7 +73,10 @@ export async function request(
         data: args.data,
         responseType: args.responseType ?? "json",
         timeout: args.timeoutMs ?? 15_000,
-        headers: authenticated ? { Authorization: `Bearer ${token}` } : undefined,
+        headers: authenticated ? {
+          Authorization: `Bearer ${token}`,
+          ...(workspace && { "X-Workspace-ID": workspace }),
+        } : undefined,
         signal: scope?.signal,
         withCredentials: args.cookieSession === true,
       });
@@ -98,7 +106,7 @@ export async function request(
         const message = await errorMessage(error.response?.data);
         const interrupted = stateError();
         if (interrupted) return interrupted;
-        if (authenticated && status === 409 && message === creditLimitMessage) {
+        if (authenticated && !memberRequest && status === 409 && message === creditLimitMessage) {
           context.dispatch(creditLimitReached());
         }
         if (authenticated && status === 401 && runtime.auth().accessToken === token) {
