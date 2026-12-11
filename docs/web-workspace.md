@@ -110,7 +110,8 @@ tracks disabled through matching server readiness. A long first permission promp
 does not consume the provider's idle window. Failed/cancelled/expired attempts stop
 all tracks, including streams returned after cancellation. The native worklet
 mixes channels, applies a low-pass FIR, maintains resampling phase across chunks,
-and emits mono 16 kHz signed PCM16 little-endian in 320-sample/640-byte frames.
+and emits mono 16 kHz signed PCM16 little-endian audio. Each 50 ms frame
+contains 800 samples (1,600 bytes).
 Silence is streamed too; RMS powers only the 10 Hz level meter, never a voice gate.
 The output graph is silent, so there is no audible microphone loopback.
 
@@ -119,9 +120,11 @@ closes the live session. Hidden tabs/pagehide, device loss, processing failure,
 terminal connection errors, logout, account change and expiry stop capture; resume
 is always explicit. Recoverable matching errors with acceptsAudio true keep
 capture active and show a message. Snapshot changes reset DSP partial buffers;
-revision/time/readiness guards reject queued obsolete audio. When the audio send
-buffer is full, the browser drops new audio frames. If the buffer stays full for
-one second, following stops. Capture stops as soon as the server ends the session.
+revision/time/readiness guards reject queued obsolete audio. If the next
+frame cannot fit in the 6,400-byte send buffer, the browser drops it.
+Once space opens, the browser sends only fresh audio. Speech during the gap
+can be missing from the transcript. If the buffer blocks audio for two
+consecutive seconds, Following stops. Capture stops when the server ends the session.
 The browser waits briefly for the server's close reason and shows a specific
 message for known reasons.
 

@@ -119,18 +119,20 @@ updateLiveSnapshot(store, {...snapshot, version: snapshot.version + 1, held: tru
 await store.dispatch(stopLiveSession());
 ```
 
-The backend receives `{}` on every live-session POST. Its ticket is consumed
-internally by the socket's first `{type:'auth', ticket, snapshot}` message and is
-never returned in Redux results, persisted, logged or placed in the WS URL. The
+The browser sends `{}` to start a new transcript. On Resume, it can send
+`{"transcriptId":"<UUID>"}` to continue an unfinished transcript for the same
+presentation. Each connection gets a new ticket. The first socket message
+`{type:'auth', ticket, snapshot}` uses that ticket. The browser never returns
+the ticket in Redux results, saves it, logs it or puts it in the WS URL. The
 WS origin must match the configured HTTP API origin and the exact returned
 `/v1/live-sessions/{sessionId}/stream` path. HTTP maps to WS; HTTPS maps to WSS.
 
 Audio is raw signed PCM16 little-endian, mono, 16 kHz, with nonempty even frames
 of at most 3200 bytes. The client gates audio until `ready.acceptsAudio` and caps
-outgoing buffered audio. `CaptureController` owns the explicit microphone flow;
-the native AudioWorklet imports the shared FIR/resampling encoder, emits 20 ms
-frames including silence, and drops partial/queued frames across snapshot revisions.
-It never records or replays microphone audio.
+outgoing buffered audio at 6,400 bytes. `CaptureController` manages the microphone.
+The AudioWorklet uses the shared encoder to send 50 ms frames of 1,600 bytes
+even during silence. It discards partial and queued frames when the snapshot
+changes. It never records or replays microphone audio.
 State updates require a strictly higher snapshot version and immediately gate
 new audio until state acknowledgment plus readiness. `snapshot.held` is the only
 Hold/Resume control. The UI must publish a new full snapshot after applying a

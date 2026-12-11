@@ -84,8 +84,9 @@ object URL ownership and route/deck intents retain their current behavior.
 Start/Resume following explicitly requests microphone permission and starts the
 live connection. Hold stops local capture; Stop also closes the live session.
 Reload, route return and account changes never restart capture automatically.
-Audio remains filtered mono 16 kHz PCM16LE in 20 ms frames, without local recording
-or replay. Manual navigation wins; uncertain matches keep the current slide.
+The browser sends filtered mono 16 kHz PCM16LE in 50 ms frames. It does not
+record or replay audio. Manual navigation wins. Uncertain matches keep the
+current slide.
 
 - [API contracts and transport](docs/api-integration.md)
 - [Workspace behavior and setup](docs/web-workspace.md)

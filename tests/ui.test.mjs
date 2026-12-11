@@ -69,15 +69,24 @@ function connectState(store, snapshot) {
 function sendEvent(store, type, fields = {}) { store.dispatch(liveEventReceived({ event: event(type, fields), at: Date.now() })); }
 
 // Same encoder imported by the browser worklet, with whole/chunked input compared byte-for-byte.
-test("44.1/48k resampling is phase-continuous and emits fifty 20ms frames per second", () => {
+test("44.1/48k resampling is phase-continuous and emits twenty 50ms frames per second", () => {
   for (const rate of [44100, 48000]) {
     const input = Float32Array.from({ length: rate }, (_, i) => 0.5 * Math.sin(2 * Math.PI * 1000 * i / rate));
     const whole = new PcmStreamEncoder(rate).process(input);
     const chunked = [], encoder = new PcmStreamEncoder(rate); let cursor = 0;
     for (let n = 0; cursor < input.length; n++) { const length = [128, 63, 511, 7][n % 4]; chunked.push(...encoder.process(input.subarray(cursor, cursor + length))); cursor += length; }
-    assert.equal(whole.length, 50); assert.equal(whole.every((frame) => frame.byteLength === 640), true);
+    assert.equal(whole.length, 20); assert.equal(whole.every((frame) => frame.byteLength === 1600), true);
     assert.deepEqual(Buffer.concat(chunked.map((frame) => Buffer.from(frame))), Buffer.concat(whole.map((frame) => Buffer.from(frame))));
-    assert.equal(new PcmStreamEncoder(rate).process(new Float32Array(rate)).every((frame) => new Uint8Array(frame).every((x) => x === 0)), true);
+    const silence = new PcmStreamEncoder(rate).process(new Float32Array(rate));
+    const burst = new Float32Array(rate);
+    burst.fill(2, rate / 4, rate / 2);
+    const loud = new PcmStreamEncoder(rate).process(burst);
+    for (const frames of [silence, loud]) {
+      assert.equal(frames.length, 20);
+      assert.ok(frames.every((frame) => frame.byteLength === 1600));
+    }
+    assert.ok(silence.every((frame) => new Uint8Array(frame).every((x) => x === 0)));
+    assert.equal(new DataView(loud[6]).getInt16(0, true), 32767);
   }
 });
 test("PCM is little-endian/clipped, filter rejects aliases and reset discards partial frames", () => {
@@ -484,21 +493,33 @@ test("a terminal speech provider error stops the microphone and preserves the re
   assert.equal(f.store.getState().workspace.mic.error, "Speech recognition is unavailable. Resume following to try again.");
   assert.equal(f.store.getState().workspace.snapshot.held, true);
 });
-test("sustained audio congestion keeps its error after microphone cleanup", async (t) => {
+test("capture survives a short audio backlog and reports sustained congestion after cleanup", async (t) => {
   const f = fixture(t, () => ({ data: wireSession() })); await readyDeck(f.store);
   const tracks = stream(); const c = capture(t, f, () => Promise.resolve(tracks));
   const operation = c.controller.start(); const socket = await finishReady(f, operation);
   const node = c.nodes[0];
-  const sendAudio = () => node.port.onmessage({ data: {
-    type: "pcm", revision: node.port.messages.at(-1).revision, time: 1, buffer: new ArrayBuffer(640),
+  const sendAudio = (sample) => node.port.onmessage({ data: {
+    type: "pcm", revision: node.port.messages.at(-1).revision, time: 1,
+    buffer: new Uint8Array(1600).fill(sample).buffer,
   } });
   let now = 0;
   t.mock.method(performance, "now", () => now);
   socket.bufferedAmount = 6400;
-  sendAudio();
-  assert.equal(f.store.getState().workspace.mic.status, "listening");
-  now += 1000;
-  sendAudio();
+  for (; now <= 1500; now += 50) {
+    sendAudio(1);
+    assert.equal(f.store.getState().workspace.mic.status, "listening");
+  }
+  assert.equal(tracks.track.stopped, 0);
+  socket.bufferedAmount = 0;
+  sendAudio(2);
+  const audio = socket.sent.filter((value) => value instanceof ArrayBuffer);
+  assert.equal(audio.length, 1);
+  assert.deepEqual(new Uint8Array(audio[0]), new Uint8Array(1600).fill(2));
+
+  socket.bufferedAmount = 6400;
+  sendAudio(3);
+  now += 2000;
+  sendAudio(3);
   assert.equal(tracks.track.stopped, 1);
   assert.equal(f.store.resources.live, undefined);
   assert.match(f.store.getState().workspace.mic.error, /could not keep up with the audio/);

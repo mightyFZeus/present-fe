@@ -2,7 +2,7 @@ import type { LiveEvent, LiveHandle, LiveSessionMetadata, LiveSessionResponse, N
 import { parseLiveEvent, validSnapshot } from "./liveValidationHelpers";
 
 const MAX_BUFFERED_AUDIO_BYTES = 6400;
-const AUDIO_BACKLOG_LIMIT_MS = 1000;
+const AUDIO_BACKLOG_LIMIT_MS = 2000;
 const SERVER_CLOSE_GRACE_MS = 500;
 const STOP_CLOSE_TIMEOUT_MS = 4500;
 const CONNECTION_ENDED = "The live connection ended. Resume following when ready.";

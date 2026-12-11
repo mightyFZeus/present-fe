@@ -17,7 +17,8 @@ export function lowpass(inputRate, outputRate) {
   return taps.map((tap) => tap / sum);
 }
 export class PcmStreamEncoder {
-  constructor(inputRate, outputRate = 16000, frameSamples = 320) {
+  // At 16 kHz, 50 ms frames give the server's 32 input slots 1.6 seconds of audio.
+  constructor(inputRate, outputRate = 16000, frameSamples = 800) {
     if (!Number.isFinite(inputRate) || inputRate < 8000 || inputRate > 384000) throw new Error("Unsupported sample rate.");
     this.step = inputRate / outputRate;
     this.taps = lowpass(inputRate, outputRate);

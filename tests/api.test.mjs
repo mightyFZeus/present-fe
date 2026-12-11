@@ -247,7 +247,7 @@ test("brief audio congestion drops frames without replay and sustained congestio
   const ready = client.connect(); socket.open(); socket.emit(event("ready")); await ready;
   socket.bufferedAmount = 6400;
   client.sendPcm(new Uint8Array([1, 1]));
-  now += 500;
+  now += 1500;
   client.sendPcm(new Uint8Array([2, 2]));
   assert.equal(socket.closed, false);
   assert.equal(socket.sent.length, 1);
@@ -259,7 +259,7 @@ test("brief audio congestion drops frames without replay and sustained congestio
 
   socket.bufferedAmount = 6400;
   client.sendPcm(new Uint8Array(2));
-  now += 999;
+  now += 1999;
   client.sendPcm(new Uint8Array(2));
   assert.equal(socket.closed, false);
   now += 1;
