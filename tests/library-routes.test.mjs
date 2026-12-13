@@ -384,10 +384,11 @@ test("an invite-created account defaults its library to its only active workspac
   assert.equal(find(library, (node) => node.props?.showPersonal === false)?.props.scope, B);
 });
 
-test("owners can find shared deck assignment from Personal and in the upload form", (t) => {
+test("owners can open shared uploads from Personal but can only manage invites in Shared", (t) => {
   const f = fixture(t);
   const member = { id: B, name: "Team presenter", email: "presenter@example.test" };
-  const team = { id: A, seatLimit: 2, members: [member], invites: [] };
+  const invite = { id: SA, email: "pending@example.test", expiresAt: DATE };
+  const team = { id: A, seatLimit: 3, members: [member], invites: [invite] };
   t.mock.method(workspaceQueries, "useWorkspacesQuery", () => ({
     currentData: { workspaces: [{ id: A, name: "Team", role: "owner" }], owned: team },
   }));
@@ -400,12 +401,34 @@ test("owners can find shared deck assignment from Personal and in the upload for
 
   const personal = renderLibrary("");
   assert.match(personal, /href="\/workspace\?workspace=[^"]+">Upload and assign a deck/);
-  assert.doesNotMatch(personal, /Assign this deck to members/);
+  assert.doesNotMatch(personal, /Assign this deck to members|Workspace members|Invite by email|Send invite/);
+  assert.doesNotMatch(personal, /Team presenter|pending@example\.test|Revoke invite/);
 
   const shared = renderLibrary(A);
   assert.match(shared, /Upload and assign<\/button>/);
   assert.match(shared, /<legend>Assign this deck to members<\/legend>/);
   assert.match(shared, /Team presenter/);
+  assert.match(shared, /Invite by email/);
+  assert.match(shared, /pending@example\.test/);
+  assert.match(shared, /Revoke invite/);
+});
+
+test("invitation requests always use the selected workspace", async (t) => {
+  const f = fixture(t, (config) => config.method === "delete" ? reply(null, 204) : reply({ data: { id: SA } }, 201));
+  const { inviteWorkspaceMember, revokeWorkspaceInvite } = workspaceQueries.workspacesApi.endpoints;
+  const input = { workspaceId: B, email: "invite@example.test", role: "member", manageBilling: false };
+  await f.store.dispatch(inviteWorkspaceMember.initiate(input)).unwrap();
+  await f.store.dispatch(revokeWorkspaceInvite.initiate({ workspaceId: B, id: SA })).unwrap();
+  assert.deepEqual(f.calls.map(({ method, url }) => [method, url]), [
+    ["post", `/v1/workspaces/${B}/invites`],
+    ["delete", `/v1/workspaces/${B}/invites/${SA}`],
+  ]);
+
+  // RTK Query logs local URL validation failures before returning them to the caller.
+  t.mock.method(console, "error", () => {});
+  await assert.rejects(f.store.dispatch(inviteWorkspaceMember.initiate({ ...input, workspaceId: "" })).unwrap());
+  await assert.rejects(f.store.dispatch(revokeWorkspaceInvite.initiate({ workspaceId: "", id: SA })).unwrap());
+  assert.equal(f.calls.length, 2);
 });
 
 test("shared upload carries the selected member IDs and workspace header", async (t) => {

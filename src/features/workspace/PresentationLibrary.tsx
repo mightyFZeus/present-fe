@@ -23,14 +23,14 @@ export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
   const showPersonal = memberCredits?.workspaceOnly === false;
   const personal = !activeScope && showPersonal;
   const options = query.currentData?.workspaces ?? [];
-  const selected = options.find((option) => option.id === activeScope);
+  const selected = activeScope ? options.find((option) => option.id === activeScope) : undefined;
   const balance = memberCredits?.balances.find((entry) => entry.workspaceId === activeScope)?.remainingCredits;
   const owned = query.currentData?.owned;
   const teamQuery = useWorkspaceTeamQuery(
     selected && selected.role !== "owner" ? selected.id : skipToken,
     { refetchOnMountOrArgChange: true },
   );
-  const team = personal || selected?.role === "owner" ? owned : teamQuery.currentData;
+  const team = selected?.role === "owner" ? owned : teamQuery.currentData;
   const teamRole = team?.role ?? selected?.role;
   const manage = managesWorkspace(teamRole);
   const activeMembers = team?.members.slice(0, team.seatLimit);
@@ -46,8 +46,8 @@ export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
     <WorkspaceHeader scope={activeScope} hidePlan={!showPersonal} />
     <main className="library-main">
       <WorkspaceSwitcher scope={activeScope} workspaces={options} showPersonal={showPersonal} />
-      {personal && team && team.seatLimit > 0 &&
-        <p><a className="button secondary" href={workspaceHref(team.id)}>Upload and assign a deck</a></p>}
+      {personal && owned && owned.seatLimit > 0 &&
+        <p><a className="button secondary" href={workspaceHref(owned.id)}>Upload and assign a deck</a></p>}
       {selected && selected.role !== "owner" && <p aria-live="polite">
         {credits.isFetching ? "Loading workspace credits…" :
           balance == null ? "Workspace credit balance is unavailable." :
@@ -71,8 +71,8 @@ export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
           "Choose a workspace to open your presentations." : "You have no active workspace."}</p>)}
       {query.error && !activeScope && <p role="status">Shared workspaces could not be loaded.</p>}
       {teamQuery.isError && selected?.role !== "owner" && <p role="alert">Could not load workspace members.</p>}
-      {team && (personal || team.id === activeScope) &&
-        <SharedWorkspacePanel team={team} scope={activeScope} ownerName={selected?.name} />}
+      {selected && team && team.id === activeScope &&
+        <SharedWorkspacePanel team={team} scope={activeScope} ownerName={selected.name} />}
     </main>
   </div>;
 }

@@ -74,10 +74,10 @@ export function memberWorkspaceScope(scope: string, credits: WorkspaceMemberCred
 }
 
 type TeamMutation = { workspaceId: string; id: string };
-type InviteInput = { workspaceId?: string; email: string; role: InvitationRole; manageBilling: boolean };
+type InviteInput = { workspaceId: string; email: string; role: InvitationRole; manageBilling: boolean };
 
-function teamPath(workspaceId?: string) {
-  return workspaceId ? "/v1/workspaces/" + uuid(workspaceId) : "/v1/workspaces";
+function teamPath(workspaceId: string) {
+  return "/v1/workspaces/" + uuid(workspaceId);
 }
 
 const tags = [{ type: "Workspaces" as const, id: "LIST" }];
