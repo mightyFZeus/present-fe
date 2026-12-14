@@ -1,3 +1,4 @@
+import { PhoneMicHost, canStart } from "@/features/phoneMic/PhoneMicHost";
 import type { AppStore } from "@/store/store";
 import { connectLiveSession, finishLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
 import { sessionCleared } from "@/features/auth/authSlice";
@@ -16,6 +17,7 @@ const browserEnvironment: CaptureEnvironment = {
   worklet: (context) => new AudioWorkletNode(context, "present-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] }),
 };
 interface Operation {
+  phone: boolean;
   context: AudioContext;
   auth: number;
   deck: number;
@@ -36,13 +38,21 @@ interface Operation {
 export class CaptureController {
   private operation?: Operation;
   private unsubscribe?: () => void;
-  constructor(private store: AppStore, private environment = browserEnvironment) {}
+  readonly phone: PhoneMicHost;
+  constructor(private store: AppStore, private environment = browserEnvironment) {
+    this.phone = new PhoneMicHost(store, (reason) => {
+      if (this.operation?.phone) this.hold(reason, true);
+    });
+  }
   attach() { this.unsubscribe?.(); this.unsubscribe = this.store.subscribe(() => this.sync()); }
   detach(stopTransport = true) {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     if (stopTransport) this.stop(false);
-    else if (this.operation) this.dispose(this.operation);
+    else {
+      if (this.operation) this.dispose(this.operation);
+      this.phone.disconnect();
+    }
   }
 
   private owned(op: Operation) {
@@ -66,6 +76,7 @@ export class CaptureController {
     op.cancelled = true;
     if (this.operation === op) this.operation = undefined;
     op.unbindLive?.(); op.unbindSession?.();
+    if (op.phone) this.phone.hold();
     for (const track of op.stream?.getTracks() ?? []) { track.onended = null; track.stop(); }
     if (abortConnection) op.abort?.();
     if (op.node) {
@@ -105,6 +116,7 @@ export class CaptureController {
     const state = this.store.getState();
     const deck = state.workspace.deck; const snapshot = state.workspace.snapshot;
     const ready = deck ? presentationsApi.endpoints.getPresentation.select(presentationQueryId(deck.id))(state).data?.status === "ready" : false;
+    if (!canStart(state.workspace.phone)) return;
     if (!state.auth.accessToken || !ready || !deck || !snapshot || state.live.status === "stopping") return;
     if (this.operation) this.dispose(this.operation);
     void this.store.dispatch(stopLiveSession());
@@ -114,14 +126,14 @@ export class CaptureController {
     const warming = context.resume().then(() => true, () => false);
     const next = { ...snapshot, held: false, version: snapshot.version + 1 };
     this.store.dispatch(snapshotChanged({ snapshot: next, source: "control", at: Date.now() }));
-    const op: Operation = { context, auth: state.auth.generation, deck: state.workspace.deckIntent, version: next.version, cancelled: false, listening: false, revision: "" };
+    const op: Operation = { phone: state.workspace.phone === "ready", context, auth: state.auth.generation, deck: state.workspace.deckIntent, version: next.version, cancelled: false, listening: false, revision: "" };
     this.operation = op;
     op.unbindSession = this.store.resources.registerCleanup("session", () => this.externalStop(op));
     op.unbindLive = this.store.resources.registerCleanup("live", () => this.externalStop(op));
     this.store.dispatch(micChanged({ status: "permission" }));
     try {
       if (!await warming || !this.valid(op)) throw new Error("Audio could not be resumed.");
-      const stream = await this.environment.media();
+      const stream = op.phone ? await this.phone.takeStream() : await this.environment.media();
       if (!this.valid(op)) { for (const track of stream.getTracks()) track.stop(); return; }
       op.stream = stream;
       for (const track of stream.getTracks()) {
@@ -185,6 +197,7 @@ export class CaptureController {
   }
 
   sync() {
+    this.phone.sync();
     const op = this.operation; if (!op) return;
     const state = this.store.getState(); const s = state.workspace.snapshot; const live = state.live;
     if (op.sessionId && live.session?.sessionId === op.sessionId &&
@@ -208,12 +221,16 @@ export class CaptureController {
   hold(message?: string, closeTransport = false) {
     const pending = this.operation && !this.operation.listening;
     if (this.operation) this.dispose(this.operation);
-    if (closeTransport || pending || this.store.getState().live.status !== "ready") void this.store.dispatch(stopLiveSession());
+    const { workspace, live } = this.store.getState();
+    if (closeTransport || workspace.phone !== "computer" || pending || live.status !== "ready") {
+      void this.store.dispatch(stopLiveSession());
+    }
     this.markHeld();
     this.store.dispatch(micChanged({ status: "held", error: message }));
   }
   stop(graceful = true) {
     if (this.operation) this.dispose(this.operation);
+    this.phone.disconnect();
     void this.store.dispatch(finishLiveSession({ graceful }));
     this.markHeld();
     this.store.dispatch(micChanged({ status: "off" }));

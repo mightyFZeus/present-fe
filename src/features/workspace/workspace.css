@@ -510,3 +510,29 @@
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .saved-presentation:has(.saved-open.is-disabled):hover { transform: none; box-shadow: none; }
 }
+
+.mic-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+  margin: .55rem 0 0;
+  padding-top: .45rem;
+  border-top: 1px solid var(--line);
+  font-size: .875rem;
+  color: var(--muted);
+}
+.mic-source .text-button { color: var(--accent); min-height: 36px; padding: .35rem 0; }
+.mic-source .text-button:disabled { opacity: .55; }
+.mic-source.paired { color: var(--ink); overflow-wrap: anywhere; }
+.pair-details { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; padding: .4rem 0; }
+.pair-details svg { border-radius: .4rem; outline: 1px solid var(--line); }
+.pair-details p:last-child { font-size: .81rem; color: var(--muted); }
+.pair-number {
+  display: inline-block;
+  color: var(--accent);
+  letter-spacing: .14em;
+  font: 600 1.45rem/1.5 var(--font-mono);
+  margin: .4rem 1rem .4rem 0;
+}

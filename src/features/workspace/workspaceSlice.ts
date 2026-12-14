@@ -2,6 +2,8 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { labelIsAtLeastAsNew, type SavedPresentationChanges } from "./libraryHelpers";
 import type { NavigationSnapshot } from "@/features/live/liveTypes";
 
+export type PhoneStatus = "computer" | "pairing" | "waiting" | "confirm" | "linking" |
+  "paused" | "ready" | "starting" | "streaming" | "lost";
 export type MicStatus = "off" | "connecting" | "permission" | "listening" | "held" | "error";
 export interface WorkspaceState {
   deck: { id: string; filename: string; updatedAt?: string } | null;
@@ -11,6 +13,7 @@ export interface WorkspaceState {
   snapshot: NavigationSnapshot | null;
   upload: { status: "idle" | "uploading" | "error"; error: string | null; intent: number };
   images: Record<string, { status: "loading" | "ready" | "error"; error?: string }>;
+  phone: PhoneStatus;
   mic: { status: MicStatus; level: number; error: string | null };
   google: { status: "unconfigured" | "loading" | "ready" | "error"; retry: number };
   handledSession: string | null;
@@ -21,6 +24,7 @@ export interface WorkspaceState {
 const initialState: WorkspaceState = {
   deck: null, deckIntent: 0, savedChanges: {}, savedPending: {}, snapshot: null,
   upload: { status: "idle", error: null, intent: 0 }, images: {},
+  phone: "computer",
   mic: { status: "off", level: 0, error: null }, google: { status: "unconfigured", retry: 0 },
   handledSession: null, handledSequence: 0, lastManualAt: 0, lastAutoAt: 0,
 };
@@ -94,6 +98,12 @@ const slice = createSlice({
     imageChanged(state, action: PayloadAction<{ deckIntent: number; id: string; status: "loading" | "ready" | "error"; error?: string }>) {
       if (state.deckIntent === action.payload.deckIntent) state.images[action.payload.id] = { status: action.payload.status, error: action.payload.error };
     },
+    phoneChanged(state, action: PayloadAction<PhoneStatus>) {
+      state.phone = action.payload;
+      if (["computer", "pairing", "ready"].includes(action.payload) && state.mic.status === "held") {
+        state.mic.error = null;
+      }
+    },
     micChanged(state, action: PayloadAction<{ status: MicStatus; error?: string | null }>) {
       state.mic.status = action.payload.status; state.mic.error = action.payload.error ?? null;
       if (action.payload.status !== "listening") state.mic.level = 0;
@@ -103,5 +113,5 @@ const slice = createSlice({
     googleRetry(state) { state.google.retry += 1; },
   },
 });
-export const { workspaceReset, deckSelected, deckRenamed, deckCleared, savedPresentationRenamed, savedPresentationDeleted, savedMutationStarted, savedMutationFinished, snapshotChanged, proposalHandled, uploadStarted, uploadFinished, uploadFailed, uploadCancelled, imageChanged, micChanged, micLevel, googleStatus, googleRetry } = slice.actions;
+export const { workspaceReset, deckSelected, deckRenamed, deckCleared, savedPresentationRenamed, savedPresentationDeleted, savedMutationStarted, savedMutationFinished, snapshotChanged, proposalHandled, uploadStarted, uploadFinished, uploadFailed, uploadCancelled, imageChanged, phoneChanged, micChanged, micLevel, googleStatus, googleRetry } = slice.actions;
 export const workspaceReducer = slice.reducer;
