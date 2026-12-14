@@ -92,7 +92,7 @@ export class PhoneMicHost {
     this.problem = pending && this.expiresAt && Date.now() >= this.expiresAt
       ? "The pairing code expired. Get a new code."
       : this.status === "pairing" ? "Could not create a pairing code. Try again in a minute."
-      : "The phone connection ended. Check both devices and pair again.";
+      : "";
     this.disconnect(true);
     this.interrupt("The phone disconnected. Pair it again or select this computer.");
   };

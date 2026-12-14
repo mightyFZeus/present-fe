@@ -540,6 +540,10 @@
   color: var(--ink);
   box-shadow: 0 1.2rem 4rem rgb(0 0 0 / 20%);
 }
+.phone-recovery { display: grid; gap: .65rem; margin-top: .5rem; line-height: 1.5; }
+.phone-recovery > p:first-child { color: var(--muted); margin: 0 0 .55rem; }
+.phone-recovery .button { white-space: normal; }
+.phone-recovery .pair-privacy { margin: .5rem 0 0; }
 .pair-dialog::backdrop { background: rgb(4 18 19 / 56%); }
 .pair-dialog header, .pair-confirm > div { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .pair-dialog h2 { font-size: 1.2rem; font-weight: 630; }

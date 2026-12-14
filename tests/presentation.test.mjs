@@ -314,3 +314,135 @@ test("a pending native Workspace exit cannot override a real Resume listening tr
   assert.equal(f.store.getState().workspace.mic.status, "listening");
   assert.equal(selectPresentation(f.store.getState()).active, true); assert.equal(f.calls.start, 0);
 });
+
+test("phone loss shows recovery only in presentation view and never starts a microphone", (t) => {
+  const f = fixture(t);
+  const { phoneChanged } = load("../src/features/workspace/workspaceSlice.ts");
+  const { presentationPhoneOptionsChanged } = viewModule;
+  const view = () => selectPresentation(f.store.getState());
+  const phone = (status) => f.store.dispatch(phoneChanged(status));
+  phone("lost");
+  assert.equal(view().phoneOptionsOpen, false);
+  phone("streaming");
+  f.store.dispatch(micChanged({ status: "listening" }));
+  f.store.dispatch(presentationControlsHidden());
+  const slide = f.store.getState().workspace.snapshot.displayedSlideId;
+  phone("lost");
+  f.store.dispatch(micChanged({ status: "held" }));
+  assert.equal(view().phoneOptionsOpen, true);
+  assert.equal(view().active, true);
+  assert.equal(view().controlsVisible, true);
+  assert.equal(f.store.getState().workspace.snapshot.displayedSlideId, slide);
+  f.store.dispatch(presentationPhoneOptionsChanged(false));
+  f.store.dispatch(micLevel(0));
+  assert.equal(view().phoneOptionsOpen, false);
+  f.store.dispatch(presentationPhoneOptionsChanged(true));
+  assert.equal(view().phoneOptionsOpen, true);
+  for (const status of ["pairing", "waiting", "confirm", "linking", "paused", "ready", "streaming", "paused"]) {
+    phone(status);
+    assert.equal(view().phoneOptionsOpen, false);
+  }
+  f.store.dispatch(presentationPhoneOptionsChanged(true));
+  phone("paused"); // The phone can acknowledge Hold after the presenter opens Mic options.
+  assert.equal(view().phoneOptionsOpen, true);
+  phone("computer");
+  assert.equal(view().phoneOptionsOpen, false);
+  phone("lost");
+  f.store.dispatch(presentationExited());
+  assert.equal(view().phoneOptionsOpen, false);
+  f.store.dispatch(presentationEntered());
+  phone("lost");
+  f.store.dispatch(workspaceReset());
+  assert.equal(view().phoneOptionsOpen, false);
+  assert.deepEqual(f.calls, { network: 0, sockets: 0, start: 0, hold: 0, stop: 0 });
+});
+
+test("phone recovery and pairing render outside the toolbar and a dismissed dialog can reopen", (t) => {
+  const { store, workspace } = fixture(t);
+  const { phoneChanged } = load("../src/features/workspace/workspaceSlice.ts");
+  const { createElement } = load("react");
+  const { renderToStaticMarkup } = load("react-dom/server");
+  const { Provider } = load("react-redux");
+  const cssLoader = load.extensions[".css"];
+  load.extensions[".css"] = () => {};
+  t.after(() => {
+    if (cssLoader) load.extensions[".css"] = cssLoader;
+    else delete load.extensions[".css"];
+  });
+  const { PresentationFocus } = load("../src/features/workspace/PresentationFocus.tsx");
+  workspace.capture.phone = { code: "0284", problem: "" };
+  const render = () => renderToStaticMarkup(createElement(
+    Provider, { store },
+    createElement(PresentationFocus, { slides, ready: true, workspace }, "Current slide"),
+  ));
+  store.dispatch(micChanged({ status: "listening" }));
+  store.dispatch(phoneChanged("lost"));
+  store.dispatch(micChanged({ status: "held" }));
+  const recovery = render();
+  assert.match(recovery, /Phone connection ended/);
+  assert.match(recovery, /Reconnect phone/);
+  assert.match(recovery, /Use laptop microphone/);
+  assert.doesNotMatch(recovery, /0284|Scan to pair/);
+  workspace.capture.phone.problem = "The pairing code expired. Get a new code.";
+  assert.match(render(), /The pairing code expired/);
+  assert.ok(recovery.indexOf("<dialog") < recovery.indexOf("data-presentation-controls"));
+  store.dispatch(viewModule.presentationPhoneOptionsChanged(false));
+  assert.doesNotMatch(render(), /<dialog/);
+  assert.match(render(), /Mic options/);
+  store.dispatch(phoneChanged("confirm"));
+  assert.equal(render().match(/<dialog/g)?.length, 1);
+  assert.match(render(), /Approve phone/);
+  store.dispatch(phoneChanged("paused"));
+  assert.doesNotMatch(render(), /<dialog/);
+  assert.match(render(), /Mic options/);
+  store.dispatch(viewModule.presentationPhoneOptionsChanged(true));
+  assert.match(render(), /Phone microphone paused/);
+  assert.doesNotMatch(render(), /Phone connection ended/);
+  store.dispatch(phoneChanged("ready"));
+  assert.doesNotMatch(render(), /<dialog/);
+  assert.match(render(), /Resume/);
+});
+
+test("phone recovery needs a current, explicit choice and starts only the selected source", (t) => {
+  const { store, workspace } = fixture(t);
+  const hooks = load("../src/store/hooks.ts");
+  const { PhoneMicDialogs } = load("../src/features/phoneMic/PhoneMicControls.tsx");
+  const { phoneChanged } = load("../src/features/workspace/workspaceSlice.ts");
+  const original = { selector: hooks.useAppSelector, store: hooks.useAppStore };
+  t.after(() => { hooks.useAppSelector = original.selector; hooks.useAppStore = original.store; });
+  hooks.useAppSelector = (select) => select(store.getState());
+  hooks.useAppStore = () => store;
+  const actions = [];
+  workspace.capture.phone = {
+    pair() { actions.push("pair"); store.dispatch(phoneChanged("pairing")); },
+    disconnect(lost) { actions.push("disconnect"); store.dispatch(phoneChanged(lost ? "lost" : "computer")); },
+  };
+  workspace.capture.start = () => actions.push("start " + store.getState().workspace.phone);
+  const render = () => PhoneMicDialogs({ capture: workspace.capture, ready: true });
+  const choose = (label) => find(render(), (node) =>
+    node.type === "button" && node.props.children.some((child) => typeof child === "string" && child.trim() === label)
+  ).props.onClick;
+
+  store.dispatch(presentationEntered());
+  store.dispatch(micChanged({ status: "held" }));
+  store.dispatch(phoneChanged("lost"));
+  const stale = choose("Use laptop microphone");
+  render().props.close();
+  stale();
+  assert.deepEqual(actions, []);
+  store.dispatch(viewModule.presentationPhoneOptionsChanged(true));
+  const reconnect = choose("Reconnect phone");
+  reconnect();
+  reconnect();
+  assert.deepEqual(actions, ["pair"]);
+  store.dispatch(phoneChanged("waiting"));
+  render().props.close();
+  assert.equal(selectPresentation(store.getState()).phoneOptionsOpen, true);
+  const useLaptop = choose("Use laptop microphone");
+  useLaptop();
+  useLaptop();
+  assert.deepEqual(actions, ["pair", "disconnect", "disconnect", "start computer"]);
+  assert.equal(render(), null);
+  assert.equal(selectPresentation(store.getState()).active, true);
+  assert.equal(store.getState().workspace.snapshot.displayedSlideId, slides[0].id);
+});

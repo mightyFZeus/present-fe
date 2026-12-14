@@ -1,16 +1,18 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { RootState } from "@/store/store";
-import { deckCleared, deckSelected, micChanged, workspaceReset } from "./workspaceSlice";
+import { deckCleared, deckSelected, micChanged, phoneChanged, workspaceReset } from "./workspaceSlice";
 
 export interface PresentationState {
   active: boolean;
   controlsVisible: boolean;
+  phoneOptionsOpen: boolean;
   fullscreen: boolean;
   fullscreenError: string | null;
 }
 const initialState: PresentationState = {
   active: false,
   controlsVisible: true,
+  phoneOptionsOpen: false,
   fullscreen: false,
   fullscreenError: null,
 };
@@ -20,6 +22,9 @@ const slice = createSlice({
   reducers: {
     presentationEntered(state) { state.active = true; state.controlsVisible = true; },
     presentationExited: () => initialState,
+    presentationPhoneOptionsChanged(state, action: PayloadAction<boolean>) {
+      state.phoneOptionsOpen = state.active && action.payload;
+    },
     presentationControlsShown(state) { state.controlsVisible = true; },
     presentationControlsHidden(state) { if (state.active) state.controlsVisible = false; },
     presentationFullscreenChanged(state, action: PayloadAction<boolean>) {
@@ -31,6 +36,12 @@ const slice = createSlice({
     },
   },
   extraReducers: (builder) => {
+    builder.addCase(phoneChanged, (state, action) => {
+      // Hold and Mute leave the phone paired. Only a lost link opens recovery by itself.
+      if (action.payload === "paused") return; // A late Hold acknowledgment must keep manual options open.
+      state.phoneOptionsOpen = state.active && action.payload === "lost";
+      if (state.phoneOptionsOpen) state.controlsVisible = true;
+    });
     builder.addCase(micChanged, (state, action) => {
       if (action.payload.status === "listening") state.active = true;
       if (action.payload.status !== "listening") state.controlsVisible = true;
@@ -41,7 +52,7 @@ const slice = createSlice({
   },
 });
 export const {
-  presentationEntered, presentationExited, presentationControlsShown,
+  presentationEntered, presentationExited, presentationPhoneOptionsChanged, presentationControlsShown,
   presentationControlsHidden, presentationFullscreenChanged, presentationFullscreenError,
 } = slice.actions;
 export const presentationReducer = slice.reducer;
