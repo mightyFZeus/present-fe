@@ -247,3 +247,292 @@ test("a blocked peer connection negotiates relay without a new code or stale dir
     ["phone_v2", "relay", "relay_ready", "relay_streaming"]);
   link.close();
 });
+
+async function livePhone(t, relay, { deferAttach, mediaSession, delayedWake } = {}) {
+  const socket = new Socket();
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  let phone;
+  t.after(() => phone?.disconnect());
+  const track = {
+    readyState: "live", muted: false, getSettings: () => ({}),
+    stop() { this.readyState = "ended"; },
+  };
+  const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+  const audio = {};
+  let attached, finishAttach;
+  let captures = 0;
+  const wake = { released: false, async release() { this.released = true; } };
+  const mediaDevices = Object.assign(new EventTarget(), {
+    async getUserMedia() { captures++; return stream; },
+    async enumerateDevices() { return []; },
+  });
+  globalStub(t, "window", Object.assign(new EventTarget(), { isSecureContext: true }));
+  globalStub(t, "document", doc);
+  globalStub(t, "navigator", {
+    mediaDevices, mediaSession, wakeLock: { request: async () => delayedWake ?? wake },
+  });
+  globalStub(t, "cancelAnimationFrame", () => {});
+  globalStub(t, "requestAnimationFrame", () => 1);
+  globalStub(t, "WebSocket", class { constructor() { return socket; } });
+  globalStub(t, "RTCPeerConnection", class {
+    iceGatheringState = "complete";
+    addTransceiver() {
+      audio.peer = this;
+      audio.sender = { replaceTrack(next) {
+        attached = next;
+        if (next && deferAttach) return new Promise((resolve) => { finishAttach = resolve; });
+        return Promise.resolve();
+      } };
+      return { sender: audio.sender };
+    }
+    async createOffer() { return { type: "offer", sdp: "v=0" }; }
+    async setLocalDescription(description) {
+      this.localDescription = description;
+      this.connectionState = "connected";
+      this.onconnectionstatechange();
+    }
+    close() {}
+  });
+  globalStub(t, "AudioContext", class {
+    constructor() { audio.context = this; }
+    audioWorklet = { async addModule() {} };
+    currentTime = 1;
+    async resume() { this.state = "running"; }
+    async close() { this.state = "closed"; }
+    createAnalyser() { return { getFloatTimeDomainData() {} }; }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: {}, connect() {}, disconnect() {} }; }
+  });
+  globalStub(t, "AudioWorkletNode", class {
+    constructor() { audio.worklet = this; }
+    port = { postMessage(message) { this.revision = message.revision; } };
+    connect() {}
+    disconnect() {}
+  });
+  let state;
+  phone = new PhoneInput((next) => { state = next; });
+  phone.pair("123456");
+  socket.onopen();
+  socket.emit("approved", "relay");
+  await new Promise((resolve) => setImmediate(resolve));
+  if (relay) socket.emit("relay");
+  await phone.enable();
+  assert.equal(state.status, "ready");
+  return {
+    socket, phone, wake, track, ...audio,
+    state: () => state.status, attached: () => attached, captures: () => captures,
+    hide(hidden = true) { doc.hidden = hidden; doc.dispatchEvent(new Event("visibilitychange")); },
+    async start(expected = "streaming") {
+      socket.emit("start");
+      await new Promise((resolve) => setImmediate(resolve));
+      if (!deferAttach) assert.equal(state.status, expected);
+    },
+    finishAttach() { finishAttach(); },
+  };
+}
+
+test("a live direct track survives a hidden page and a suspended meter until Hold", async (t) => {
+  const mic = await livePhone(t, false);
+  await mic.start();
+  mic.hide();
+  assert.equal(mic.state(), "streaming");
+  mic.context.state = "suspended";
+  mic.context.onstatechange();
+  assert.equal(mic.attached(), mic.track);
+  assert.equal(mic.track.readyState, "live");
+  assert.ok(mic.wake.released);
+  mic.hide(false);
+  assert.equal(mic.state(), "streaming");
+  assert.equal(mic.captures(), 1);
+  mic.hide();
+  mic.socket.emit("hold");
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(mic.attached(), null);
+  mic.hide(false);
+  assert.equal(mic.state(), "paused");
+  assert.equal(mic.captures(), 1);
+});
+
+test("the relay forwards fresh audio while hidden and stops if its audio processor stops", async (t) => {
+  const mic = await livePhone(t, true);
+  await mic.start();
+  const sent = [];
+  mic.socket.send = (data) => sent.push(data);
+  const port = mic.worklet.port;
+  const deliver = port.onmessage;
+  const frame = { data: { type: "pcm", time: 1, revision: port.revision, buffer: new ArrayBuffer(1600) } };
+  mic.hide();
+  deliver(frame);
+  assert.equal(sent[0], frame.data.buffer);
+  mic.context.state = "suspended";
+  mic.context.onstatechange();
+  assert.equal(mic.state(), "paused");
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(JSON.parse(sent.at(-1)).type, "paused");
+  mic.hide(false);
+  deliver(frame);
+  assert.equal(sent.length, 2);
+  assert.equal(mic.captures(), 1);
+});
+
+test("hiding a local microphone test prevents a hidden start", async (t) => {
+  const mic = await livePhone(t, false, { deferAttach: true });
+  mic.hide();
+  mic.socket.emit("start");
+  mic.hide(false);
+  assert.equal(mic.state(), "paused");
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(mic.socket.sent.some((m) => m.type === "streaming"), false);
+});
+
+test("hiding the phone before attachment completes cancels the pending start", async (t) => {
+  const mic = await livePhone(t, false, { deferAttach: true });
+  await mic.start();
+  mic.hide();
+  mic.finishAttach();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(mic.state(), "paused");
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(mic.socket.sent.some((m) => m.type === "streaming"), false);
+});
+
+for (const action of ["mute", "disconnect", "pagehide", "interruption"]) {
+  test(action + " still ends a hidden live microphone without automatic restart", async (t) => {
+    const mic = await livePhone(t, false);
+    await mic.start();
+    mic.hide();
+    assert.equal(mic.state(), "streaming");
+    if (action === "mute") mic.phone.pause();
+    if (action === "disconnect") mic.phone.disconnect();
+    if (action === "pagehide") window.dispatchEvent(new Event("pagehide"));
+    if (action === "interruption") mic.track.onmute();
+    mic.hide(false);
+    assert.equal(mic.track.readyState, "ended");
+    assert.equal(mic.state(), ["mute", "interruption"].includes(action) ? "paused" : "idle");
+    assert.equal(mic.captures(), 1);
+  });
+}
+
+test("a delayed wake lock cannot force the live screen to stay on", async (t) => {
+  let grant;
+  const delayedWake = new Promise((resolve) => { grant = resolve; });
+  const mic = await livePhone(t, true, { delayedWake });
+  await mic.start();
+  grant(mic.wake);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(mic.wake.released);
+  assert.equal(mic.state(), "streaming");
+});
+
+for (const action of ["togglemicrophone", "hangup"]) {
+  test("background media control " + action + " stops the current mic only", async (t) => {
+    const controls = new Map();
+    const active = [];
+    const mediaSession = {
+      setActionHandler(name, handler) { controls.set(name, handler); },
+      async setMicrophoneActive(value) { active.push(value); },
+    };
+    const mic = await livePhone(t, false, { mediaSession });
+    await mic.start();
+    mic.hide();
+    const stop = controls.get(action);
+    stop();
+    stop();
+    assert.equal(mic.state(), action === "hangup" ? "idle" : "paused");
+    assert.equal(mic.track.readyState, "ended");
+    assert.equal(controls.get(action), null);
+    assert.deepEqual(active, [true, false]);
+    assert.equal(mic.captures(), 1);
+  });
+}
+
+test("a failed start message cannot leave active system media controls", async (t) => {
+  const active = [];
+  const mic = await livePhone(t, true, {
+    mediaSession: { setMicrophoneActive(value) { active.push(value); } },
+  });
+  mic.socket.send = () => { throw Error("Closed"); };
+  await mic.start("idle");
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(active.includes(true), false);
+});
+
+test("a direct failure while hidden stops capture before the relay answers", async (t) => {
+  const mic = await livePhone(t, false);
+  await mic.start();
+  mic.hide();
+  mic.peer.connectionState = "failed";
+  mic.peer.onconnectionstatechange();
+  assert.equal(mic.state(), "linking");
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(mic.socket.sent.at(-1).type, "relay");
+  mic.socket.emit("relay");
+  mic.hide(false);
+  assert.equal(mic.state(), "paused");
+  assert.equal(mic.captures(), 1);
+});
+
+test("background relay silence must be continuous and exactly zero before Following pauses", async (t) => {
+  const mic = await livePhone(t, true);
+  await mic.start();
+  mic.socket.send = () => {};
+  const port = mic.worklet.port;
+  const samples = new Int16Array(800);
+  const deliver = (time = 1) => port.onmessage({ data: {
+    type: "pcm", time, revision: port.revision, buffer: samples.buffer,
+  } });
+  for (let i = 0; i < 200; i++) deliver();
+  assert.equal(mic.state(), "streaming");
+  mic.hide();
+  for (let i = 0; i < 159; i++) deliver();
+  samples[5] = 1;
+  deliver();
+  samples[5] = 0;
+  for (let i = 0; i < 159; i++) deliver();
+  deliver(0.5); // A dropped frame breaks the streak.
+  for (let i = 0; i < 159; i++) deliver();
+  assert.equal(mic.state(), "streaming");
+  deliver();
+  assert.equal(mic.state(), "paused");
+  assert.equal(mic.track.readyState, "ended");
+  mic.hide(false);
+  assert.equal(mic.captures(), 1);
+});
+
+test("direct audio pauses only if hidden input keeps advancing with no change in energy", async (t) => {
+  const mic = await livePhone(t, false);
+  await mic.start();
+  let tick;
+  globalStub(t, "setInterval", (sample) => { tick = sample; return 1; });
+  const source = { type: "media-source", kind: "audio", totalAudioEnergy: 2, totalSamplesDuration: 1 };
+  mic.sender.getStats = async () => [source];
+  mic.hide();
+  await tick();
+  source.totalSamplesDuration += 9;
+  source.totalAudioEnergy += 0.000001;
+  await tick();
+  await tick();
+  assert.equal(mic.state(), "streaming");
+  source.totalSamplesDuration += 8;
+  await tick();
+  assert.equal(mic.state(), "paused");
+  assert.equal(mic.track.readyState, "ended");
+  mic.hide(false);
+  assert.equal(mic.captures(), 1);
+});
+
+test("after a hidden interruption, a manual retry keeps the screen awake until muted", async (t) => {
+  const mic = await livePhone(t, true);
+  await mic.start();
+  mic.hide();
+  mic.track.onmute();
+  mic.hide(false);
+  assert.equal(mic.state(), "paused");
+  mic.track.readyState = "live";
+  mic.wake.released = false;
+  await mic.phone.enable();
+  await mic.start();
+  assert.equal(mic.wake.released, false);
+  mic.phone.pause();
+  assert.equal(mic.wake.released, true);
+});

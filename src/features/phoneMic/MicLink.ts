@@ -92,6 +92,8 @@ export class MicLink {
     if (this.closed || this.relay || this.switching) return;
     if (!this.supportsRelay) return this.fail();
     this.switching = true;
+    // Stop local capture now, even if the server takes time to confirm the switch.
+    if (this.role === "phone" && this.connected) this.events.event("switching", "");
     this.releasePeer();
     this.timeout = setTimeout(this.fail, 8000);
     this.send("relay");
@@ -197,6 +199,19 @@ export class MicLink {
   }
 
   get track() { return this.receiver?.track; }
+
+  // Cumulative input stats distinguish silence from a paused meter or timer.
+  async inputEnergy() {
+    const stats = await this.sender?.getStats?.();
+    let sample: { energy: number; duration: number } | undefined;
+    stats?.forEach((entry) => {
+      if (entry.type === "media-source" && entry.kind === "audio" &&
+          Number.isFinite(entry.totalAudioEnergy) && Number.isFinite(entry.totalSamplesDuration)) {
+        sample = { energy: entry.totalAudioEnergy, duration: entry.totalSamplesDuration };
+      }
+    });
+    return sample;
+  }
 
   async packets() {
     if (this.relay) return this.frames;

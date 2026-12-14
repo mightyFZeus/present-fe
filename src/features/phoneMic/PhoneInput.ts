@@ -19,6 +19,9 @@ export class PhoneInput {
   private relayNode?: AudioWorkletNode;
   private relayGain?: GainNode;
   private wake?: WakeLockSentinel;
+  private silenceWatch?: ReturnType<typeof setInterval>;
+  private zeroFrames = 0;
+  private backgroundBlocked = false;
   private run = 0;
   private frame = 0;
   private preferredInput = "";
@@ -60,6 +63,10 @@ export class PhoneInput {
     switch (type) {
       case "confirm": this.set({ status: "confirm", challenge: value }); break;
       case "approved": this.set({ status: "linking" }); break;
+      case "switching":
+        this.release();
+        this.set({ status: "linking" });
+        break;
       case "relay":
         // Renew consent if the path changes while the microphone is active.
         this.release();
@@ -75,28 +82,96 @@ export class PhoneInput {
     const track = this.stream?.getAudioTracks()[0];
     const link = this.link;
     if (!link) return;
-    if (!track || this.state.status !== "ready" || track.readyState !== "live" || track.muted) {
+    if (document.hidden || !track || this.state.status !== "ready" || track.readyState !== "live" || track.muted) {
       this.pause("Enable your microphone before you start Following.");
       return;
     }
     const run = this.run;
     if (link.relay) {
       if (!this.relayNode) return this.pause("Enable the microphone again.");
-      this.set({ ...this.state, status: "streaming" });
-      link.send("streaming");
-      this.relayNode?.port.postMessage({ type: "revision", revision: String(run), enabled: true });
-    } else if (await link.transmit(track) && this.run === run) {
-      this.set({ ...this.state, status: "streaming" });
-      link.send("streaming");
-    }
+    } else if (!await link.transmit(track) || this.run !== run) return;
+    if (document.hidden) return this.pause("Return to the microphone page before starting Following.");
+
+    this.set({ ...this.state, status: "streaming" });
+    link.send("streaming");
+    if (this.run !== run) return;
+    this.relayNode?.port.postMessage({ type: "revision", revision: String(run), enabled: true });
+    // After a silent background session, protect the retry from automatic sleep.
+    if (!this.backgroundBlocked) this.releaseWakeLock();
+    this.mediaControls(true);
   }
 
   private visibility = () => {
-    if (document.hidden && this.context) this.pause("Keep this page open and the screen on.");
+    this.clearSilenceWatch();
+    if (!this.context) return;
+    if (this.state.status !== "streaming") {
+      if (document.hidden) this.pause("Keep this page visible until Following starts.");
+      return;
+    }
+    if (document.hidden && !this.link?.relay) this.watchDirectInput();
+    // WebRTC sends the microphone track directly. Only its meter needs Web Audio.
+    if (!document.hidden && !this.link?.relay && this.context.state === "suspended") {
+      void this.context.resume().catch(() => {});
+    }
   };
 
+  // Android can substitute all-zero samples while packets keep arriving.
+  // Never use a volume threshold. Quiet speech must keep Following active.
+  private watchDirectInput() {
+    const link = this.link;
+    if (!link) return;
+    let baseline: { energy: number; duration: number } | undefined;
+    const sample = async () => {
+      const next = await link.inputEnergy().catch(() => undefined);
+      if (!next || this.silenceWatch !== watch || !document.hidden) return;
+      if (!baseline || next.energy !== baseline.energy || next.duration < baseline.duration) {
+        baseline = next;
+      } else if (next.duration - baseline.duration >= 8) {
+        this.silentInBackground();
+      }
+    };
+    const watch = this.silenceWatch = setInterval(sample, 2000);
+    void sample();
+  }
+
+  private clearSilenceWatch() {
+    clearInterval(this.silenceWatch);
+    this.silenceWatch = undefined;
+    this.zeroFrames = 0;
+  }
+
+  private silentInBackground() {
+    this.backgroundBlocked = true;
+    this.pause("No audio reached Prezntly in the background. Keep this page visible on this phone. Enable the microphone and resume Following.");
+  }
+
+  // Where available, expose a way to stop the mic without reopening the tab.
+  // Starting capture always requires a visible page and a user action.
+  private mediaControls(active: boolean) {
+    const session = navigator.mediaSession;
+    if (!session) return;
+    const run = this.run;
+    const mute = () => { if (this.run === run) this.pause(); };
+    const end = () => { if (this.run === run) this.disconnect(); };
+    for (const action of ["togglemicrophone", "hangup"]) {
+      try {
+        const handler = action === "hangup" ? end : mute;
+        session.setActionHandler(action as MediaSessionAction, active ? handler : null);
+      } catch { /* Some browsers only support playback controls. */ }
+    }
+    try {
+      void session.setMicrophoneActive?.(active)?.catch(() => {});
+    } catch { /* Microphone status is optional. */ }
+  }
+
+  private releaseWakeLock() {
+    void this.wake?.release().catch(() => {});
+    this.wake = undefined;
+  }
+
   private interrupted = () => {
-    this.pause("Audio input changed. Enable the microphone and test it again.");
+    if (document.hidden && this.state.status === "streaming") this.backgroundBlocked = true;
+    this.pause("Your phone interrupted the microphone. Enable it again, then resume Following on the presentation device.");
   };
 
   async enable(deviceId = this.preferredInput) {
@@ -125,7 +200,8 @@ export class PhoneInput {
       if (!await resumed || track.readyState !== "live" || track.muted) throw new Error();
       if (this.run !== run) return;
       context.onstatechange = () => {
-        if (this.run === run && context.state !== "running") this.interrupted();
+        if (this.run !== run || context.state === "running") return;
+        if (link.relay || this.state.status !== "streaming") this.interrupted();
       };
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
@@ -140,10 +216,16 @@ export class PhoneInput {
         const gain = this.relayGain = context.createGain();
         gain.gain.value = 0;
         node.port.onmessage = ({ data }) => {
-          if (this.run === run && this.state.status === "streaming" && data.type === "pcm" &&
-              data.revision === String(run) && context.currentTime - data.time < 0.2) {
-            link.sendAudio(data.buffer);
+          if (this.run !== run || this.state.status !== "streaming" ||
+              data.type !== "pcm" || data.revision !== String(run)) return;
+          if (!Number.isFinite(data.time) || context.currentTime - data.time >= 0.2) {
+            this.zeroFrames = 0;
+            return;
           }
+          const silent = document.hidden && new Int16Array(data.buffer).every((value) => value === 0);
+          this.zeroFrames = silent ? this.zeroFrames + 1 : 0;
+          if (this.zeroFrames >= 160) return this.silentInBackground(); // 8 s at 50 ms per frame
+          link.sendAudio(data.buffer);
         };
         node.onprocessorerror = () => { if (this.run === run) this.interrupted(); };
         source.connect(node);
@@ -170,7 +252,7 @@ export class PhoneInput {
       });
       link.send("ready");
       void navigator.wakeLock?.request("screen").then((lock) => {
-        if (this.run === run) this.wake = lock;
+        if (this.run === run && (this.state.status === "ready" || this.backgroundBlocked)) this.wake = lock;
         else void lock.release();
       }).catch(() => {});
     } catch (error) {
@@ -184,6 +266,7 @@ export class PhoneInput {
 
   private release() {
     this.run++;
+    this.clearSilenceWatch();
     cancelAnimationFrame(this.frame);
     if (this.meter) this.meter.value = 0;
     navigator.mediaDevices?.removeEventListener("devicechange", this.interrupted);
@@ -207,8 +290,8 @@ export class PhoneInput {
       void this.context.close().catch(() => {});
       this.context = undefined;
     }
-    void this.wake?.release().catch(() => {});
-    this.wake = undefined;
+    this.releaseWakeLock();
+    if (this.state.status === "streaming") this.mediaControls(false);
   }
 
   pause(message?: string) {

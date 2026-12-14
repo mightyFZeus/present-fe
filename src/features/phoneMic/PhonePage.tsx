@@ -62,7 +62,13 @@ export function PhonePage() {
         <button className="phone-leave" onClick={() => input.disconnect()}>Disconnect</button>
       </>}
       {state.message && <p role="alert">{state.message}</p>}
-      <p className="phone-tip">Keep this page open and the screen on. Place the phone near you or connect a headset with a microphone.</p>
+      <p className="phone-tip">
+        {live
+          ? "Your mic stays live in the background if your browser allows it. Some phones silence it when the screen locks."
+          : state.status === "paused" || active || state.status === "permission"
+          ? "Keep this page visible until Following starts. Your mic can then stay live in other apps or with the screen locked."
+          : "Place the phone near you or connect a headset with a microphone."}
+      </p>
     </div>
   </main>;
 }
