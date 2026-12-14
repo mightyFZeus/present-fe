@@ -79,7 +79,7 @@ async function fixture(t) {
   t.after(() => { capture.detach(); store.dispatch(sessionCleared({ signedOut: true })); store.dispatch(api.util.resetApiState()); });
   await capture.phone.pair();
   socket.onopen();
-  assert.deepEqual(socket.sent, [{ type: "host", value: ticket }]);
+  assert.deepEqual(socket.sent, [{ type: "host_v2", value: ticket }]);
   socket.emit("waiting", "012345");
   assert.equal(capture.phone.code, "012345");
   assert.ok(!JSON.stringify(store.getState()).includes(ticket));
@@ -148,7 +148,7 @@ test("disconnect releases a microphone that arrives after its permission prompt"
   await enabling;
   assert.ok(stopped);
   assert.equal(state.status, "idle");
-  assert.deepEqual(socket.sent, [{ type: "phone", value: "123456" }]);
+  assert.deepEqual(socket.sent, [{ type: "phone_v2", value: "123456" }]);
 });
 
 test("the remote audio element consumes the track silently and releases it on disconnect", async (t) => {
@@ -184,4 +184,66 @@ test("the remote audio element consumes the track silently and releases it on di
   assert.equal(playback.paused, true);
   assert.equal(playback.srcObject, null);
   assert.equal(closed, true);
+});
+
+test("failed direct audio keeps approval and waits for a fresh relay frame before billing", async (t) => {
+  const { capture, store, socket, urls, local } = await fixture(t);
+  const peers = [];
+  globalStub(t, "RTCPeerConnection", class {
+    constructor() { peers.push(this); }
+    close() { this.closed = true; }
+  });
+  socket.emit("confirm", "0021");
+  capture.phone.approve();
+  socket.emit("approved", "relay");
+  const [peer] = peers;
+  peer.connectionState = "failed";
+  peer.onconnectionstatechange();
+  assert.equal(socket.sent.at(-1).type, "relay");
+  assert.equal(socket.readyState, 1);
+  assert.equal(peer.closed, true);
+  socket.emit("relay");
+  peer.connectionState = "closed";
+  peer.onconnectionstatechange();
+  assert.equal(store.getState().workspace.phone, "paused");
+  assert.equal(capture.phone.relay, true);
+  socket.emit("ready");
+  const op = capture.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(socket.sent.at(-1).type, "relay_start");
+  socket.emit("streaming");
+  await new Promise((resolve) => setTimeout(resolve, 130));
+  assert.deepEqual(urls, ["/v1/phone-mics"]);
+  socket.onmessage({ data: new ArrayBuffer(1600) });
+  await op;
+  assert.equal(urls.length, 2);
+  assert.match(urls[1], /live-sessions$/);
+  assert.equal(local(), 0);
+  // The fixture rejects live creation. Release the mic but preserve the pair.
+  assert.equal(socket.sent.at(-1).type, "hold");
+  assert.equal(socket.readyState, 1);
+  capture.stop();
+});
+
+test("a blocked peer connection negotiates relay without a new code or stale direct commands", async (t) => {
+  const { MicLink } = load("../src/features/phoneMic/MicLink.ts");
+  globalStub(t, "window", new EventTarget());
+  globalStub(t, "RTCPeerConnection", class { constructor() { throw new Error("Blocked"); } });
+  const socket = new Socket();
+  const events = [];
+  const link = new MicLink("phone", "001492", "https://api.example", () => socket, {
+    event(type) { events.push(type); }, lost() { assert.fail("unexpected connection loss"); },
+  });
+  socket.onopen();
+  socket.emit("approved", "relay");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(socket.sent.at(-1).type, "relay");
+  socket.emit("relay");
+  socket.emit("answer", "v=0");
+  link.send("ready");
+  link.send("streaming");
+  assert.deepEqual(events, ["approved", "relay"]);
+  assert.deepEqual(socket.sent.map((event) => event.type),
+    ["phone_v2", "relay", "relay_ready", "relay_streaming"]);
+  link.close();
 });

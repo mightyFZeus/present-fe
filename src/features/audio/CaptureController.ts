@@ -133,10 +133,12 @@ export class CaptureController {
     this.store.dispatch(micChanged({ status: "permission" }));
     try {
       if (!await warming || !this.valid(op)) throw new Error("Audio could not be resumed.");
-      const stream = op.phone ? await this.phone.takeStream() : await this.environment.media();
-      if (!this.valid(op)) { for (const track of stream.getTracks()) track.stop(); return; }
+      const stream = op.phone
+        ? await this.phone.takeStream((frame) => this.relayFrame(op, frame))
+        : await this.environment.media();
+      if (!this.valid(op)) { for (const track of stream?.getTracks() ?? []) track.stop(); return; }
       op.stream = stream;
-      for (const track of stream.getTracks()) {
+      for (const track of stream?.getTracks() ?? []) {
         track.enabled = false;
         track.onended = () => { if (this.valid(op)) this.hold("Your microphone disconnected. Start again when it is available.", true); };
       }
@@ -157,17 +159,19 @@ export class CaptureController {
       const session = await connection.unwrap();
       if (!this.valid(op)) return;
       op.sessionId = session.sessionId;
-      await context.audioWorklet.addModule("/audio/present-capture-worklet.mjs");
-      if (!this.valid(op)) return;
-      op.node = this.environment.worklet(context);
-      op.source = context.createMediaStreamSource(stream);
-      op.gain = context.createGain(); op.gain.gain.value = 0;
-      op.node.port.onmessage = ({ data }) => this.message(op, data);
-      op.node.onprocessorerror = () => { if (this.valid(op)) this.hold("Audio processing stopped. Start following again.", true); };
+      if (stream) {
+        await context.audioWorklet.addModule("/audio/present-capture-worklet.mjs");
+        if (!this.valid(op)) return;
+        op.node = this.environment.worklet(context);
+        op.source = context.createMediaStreamSource(stream);
+        op.gain = context.createGain(); op.gain.gain.value = 0;
+        op.node.port.onmessage = ({ data }) => this.message(op, data);
+        op.node.onprocessorerror = () => { if (this.valid(op)) this.hold("Audio processing stopped. Start following again.", true); };
+        op.source.connect(op.node); op.node.connect(op.gain); op.gain.connect(context.destination);
+      }
       context.onstatechange = () => { if (this.valid(op) && op.listening && context.state !== "running") this.hold("Audio was paused by the browser. Resume when ready.", true); };
-      op.source.connect(op.node); op.node.connect(op.gain); op.gain.connect(context.destination);
       if (context.state !== "running" || !this.valid(op)) throw new Error("Audio is not active.");
-      for (const track of stream.getTracks()) track.enabled = true;
+      for (const track of stream?.getTracks() ?? []) track.enabled = true;
       op.listening = true;
       this.store.dispatch(micChanged({ status: "listening" })); this.sync();
     } catch (error: unknown) {
@@ -176,6 +180,19 @@ export class CaptureController {
       this.dispose(op); void this.store.dispatch(stopLiveSession()); this.markHeld();
       this.store.dispatch(micChanged({ status: "error", error: denied ? "Microphone permission was denied. Allow access in your browser, then try again." : "Following could not start. Check microphone access and the live connection, then try again." }));
     }
+  }
+
+  // The phone worklet already emits live PCM. Use the same session, slide
+  // and credit gates as local capture, without decoding and resampling again.
+  private relayFrame(op: Operation, buffer: ArrayBuffer) {
+    if (!op.listening || op.cancelled || !op.phone || op.stream || buffer.byteLength !== 1600) return;
+    const revision = op.revision;
+    this.message(op, { type: "pcm", buffer, revision, time: op.context.currentTime });
+    const samples = new Int16Array(buffer);
+    let energy = 0;
+    for (const sample of samples) energy += sample * sample;
+    const rms = Math.sqrt(energy / samples.length) / 32768;
+    this.message(op, { type: "level", rms, revision });
   }
 
   private message(op: Operation, data: unknown) {
@@ -207,13 +224,13 @@ export class CaptureController {
     }
     if (!this.valid(op)) return;
     if (!op.listening && s?.version !== op.version) { this.hold("Following paused after navigation. Start again when ready.", true); return; }
-    if (!op.node || !s) return;
+    if ((!op.node && !(op.phone && op.listening)) || !s) return;
     const enabled = live.status === "ready" && live.acceptsAudio && !s.held &&
       live.version === s.version && live.presentationId === state.workspace.deck?.id;
     const revision = `${live.session?.sessionId ?? "none"}:${live.generation}:${s.version}:${enabled}`;
     if (revision !== op.revision) {
       op.revision = revision;
-      op.node.port.postMessage({ type: "revision", revision, enabled });
+      op.node?.port.postMessage({ type: "revision", revision, enabled });
       if (!enabled) this.store.dispatch(micLevel(0));
     }
   }

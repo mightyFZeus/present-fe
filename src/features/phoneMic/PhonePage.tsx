@@ -43,6 +43,7 @@ export function PhonePage() {
           </>}
           {state.status === "linking" && "Connecting audio…"}
           {state.status === "permission" && "Waiting for microphone access…"}
+          {state.relay && <span>Direct audio is unavailable. Prezntly will relay your audio to the presentation device during Following.</span>}
           {state.status === "paused" && "Connected. Your microphone is off."}
           {state.status === "ready" && "Speak to test the level. Only this phone hears you until you start Following on the presentation device."}
           {live && "Your microphone is live. Audio goes to the presentation device for Following."}

@@ -11,6 +11,9 @@ export function canStart(status: PhoneStatus) {
 export class PhoneMicHost {
   code = "";
   expiresAt = 0;
+  problem = "";
+  get relay() { return this.link?.relay === true; }
+  private consume?: (frame: ArrayBuffer) => void;
   private link?: MicLink;
   private attempt?: AbortController;
   private release?: () => void;
@@ -31,6 +34,7 @@ export class PhoneMicHost {
     const { workspace, auth } = this.store.getState();
     if (!auth.accessToken || !workspace.deck || !["off", "held", "error"].includes(workspace.mic.status)) return;
     this.disconnect();
+    this.problem = "";
     const attempt = this.attempt = new AbortController();
     this.deck = workspace.deckIntent;
     const runtime = this.store.resources;
@@ -46,7 +50,9 @@ export class PhoneMicHost {
           !Number.isFinite(Date.parse(data.expiresAt))) return this.lost();
       this.expiresAt = Date.parse(data.expiresAt);
       this.link = new MicLink("host", data.ticket, runtime.origin, runtime.socketFactory, {
-        event: (type, value) => this.event(type, value), lost: this.lost,
+        event: (type, value) => this.event(type, value),
+        audio: (frame) => { if (this.status === "streaming") this.consume?.(frame); },
+        lost: this.lost,
       });
     } catch { if (!attempt.signal.aborted) this.lost(); }
   }
@@ -58,6 +64,10 @@ export class PhoneMicHost {
     } else if (type === "approved") {
       this.code = "";
       this.set("linking");
+    } else if (type === "relay") {
+      this.cancelRun();
+      this.set("paused");
+      this.interrupt("Direct audio stopped. Enable the phone microphone again to use the Prezntly relay.");
     } else if (type === "connected") {
       if (this.status === "linking") this.set("paused");
     } else if (type === "ready" && ["paused", "linking"].includes(this.status)) {
@@ -78,12 +88,18 @@ export class PhoneMicHost {
   }
 
   private lost = () => {
+    const pending = this.status === "waiting" || this.status === "confirm";
+    this.problem = pending && this.expiresAt && Date.now() >= this.expiresAt
+      ? "The pairing code expired. Get a new code."
+      : this.status === "pairing" ? "Could not create a pairing code. Try again in a minute."
+      : "The phone connection ended. Check both devices and pair again.";
     this.disconnect(true);
     this.interrupt("The phone disconnected. Pair it again or select this computer.");
   };
 
   private cancelRun() {
     this.run++;
+    this.consume = undefined;
     clearInterval(this.watching);
   }
 
@@ -108,38 +124,41 @@ export class PhoneMicHost {
     }
   }
 
-  async takeStream() {
+  async takeStream(consume: (frame: ArrayBuffer) => void) {
     const link = this.link;
     if (this.status !== "ready" || !link) throw new Error("Enable the phone microphone.");
     const run = ++this.run;
+    if (link.relay) this.consume = consume;
     this.set("starting");
-    let count = await link.packets();
+    let count = await link.packets().catch(() => { link.fallback(); return 0; });
     if (this.run !== run) throw new Error("Cancelled");
     link.send("start");
     // Require new packets even on Resume. A quiet room still sends audio packets.
     const until = Date.now() + 8000;
     while (this.run === run && Date.now() < until) {
       await new Promise((resolve) => setTimeout(resolve, 100));
-      const packets = await link.packets();
+      const packets = await link.packets().catch(() => { link.fallback(); return 0; });
       if (this.run !== run) break;
       const track = link.track;
       if (this.store.getState().workspace.phone === "streaming" &&
-          track?.readyState === "live" && !track.muted && packets > count) {
+          (link.relay || (track?.readyState === "live" && !track.muted)) && packets > count) {
         count = packets;
         let last = Date.now();
         this.watching = setInterval(() => {
           if (Date.now() - last > 6000) {
+            if (!link.relay) link.fallback();
             this.hold();
             this.interrupt("Phone audio stopped. Enable the phone microphone to resume.");
             return;
           }
           void link.packets().then((next) => {
             if (next > count) { count = next; last = Date.now(); }
-          }).catch(() => { if (this.run === run) this.lost(); });
+          }).catch(() => { if (this.run === run) link.fallback(); });
         }, 1000);
-        return new MediaStream([track.clone()]);
+        return link.relay ? undefined : new MediaStream([track!.clone()]);
       }
     }
+    if (this.run === run && !link.relay) link.fallback();
     throw new Error("No phone audio.");
   }
 }

@@ -3,6 +3,7 @@ import { MicLink } from "./MicLink";
 
 export interface PhoneState {
   status: "idle" | "pairing" | "confirm" | "linking" | "paused" | "permission" | "ready" | "streaming";
+  relay?: boolean;
   challenge?: string;
   message?: string;
   inputs?: MediaDeviceInfo[];
@@ -14,6 +15,9 @@ export class PhoneInput {
   private link?: MicLink;
   private stream?: MediaStream;
   private context?: AudioContext;
+  private source?: MediaStreamAudioSourceNode;
+  private relayNode?: AudioWorkletNode;
+  private relayGain?: GainNode;
   private wake?: WakeLockSentinel;
   private run = 0;
   private frame = 0;
@@ -25,14 +29,14 @@ export class PhoneInput {
   constructor(private render: (state: PhoneState) => void) {}
 
   private set(state: PhoneState) {
-    this.state = state;
-    this.render(state);
+    this.state = { ...state, relay: this.link?.relay };
+    this.render(this.state);
   }
 
   pair(code: string) {
     const origin = getApiOrigin();
     if (!origin || !/^\d{6}$/.test(code)) return this.disconnect("Enter a valid six-digit code.");
-    if (!window.isSecureContext || !navigator.mediaDevices || !window.RTCPeerConnection) {
+    if (!window.isSecureContext || !navigator.mediaDevices) {
       return this.disconnect("Open the secure Prezntly link in a browser that supports microphone access.");
     }
     this.disconnect();
@@ -40,7 +44,11 @@ export class PhoneInput {
     try {
       this.link = new MicLink("phone", code, origin, (url) => new WebSocket(url), {
         event: (type, value) => this.event(type, value),
-        lost: () => this.disconnect("Connection ended. Get a new code on the presentation device and try again."),
+        lost: () => this.disconnect(this.state.status === "pairing"
+          ? "Could not join the presentation. Check the connection and use the code currently shown."
+          : this.state.status === "confirm"
+            ? "The presentation device did not approve this request. Pair again."
+            : "The phone lost its connection. Check your internet connection and pair again."),
       });
       document.addEventListener("visibilitychange", this.visibility);
     } catch {
@@ -52,6 +60,11 @@ export class PhoneInput {
     switch (type) {
       case "confirm": this.set({ status: "confirm", challenge: value }); break;
       case "approved": this.set({ status: "linking" }); break;
+      case "relay":
+        // Renew consent if the path changes while the microphone is active.
+        this.release();
+        this.set({ status: "paused" });
+        break;
       case "connected": this.set({ status: "paused" }); break;
       case "start": void this.transmit(); break;
       case "hold": this.pause("Following is on hold. Enable the microphone to resume."); break;
@@ -67,7 +80,12 @@ export class PhoneInput {
       return;
     }
     const run = this.run;
-    if (await link.transmit(track) && this.run === run) {
+    if (link.relay) {
+      if (!this.relayNode) return this.pause("Enable the microphone again.");
+      this.set({ ...this.state, status: "streaming" });
+      link.send("streaming");
+      this.relayNode?.port.postMessage({ type: "revision", revision: String(run), enabled: true });
+    } else if (await link.transmit(track) && this.run === run) {
       this.set({ ...this.state, status: "streaming" });
       link.send("streaming");
     }
@@ -111,7 +129,27 @@ export class PhoneInput {
       };
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
-      context.createMediaStreamSource(stream).connect(analyser);
+      const source = this.source = context.createMediaStreamSource(stream);
+      source.connect(analyser);
+      if (link.relay) {
+        await context.audioWorklet.addModule("/audio/present-capture-worklet.mjs");
+        if (this.run !== run) return;
+        const node = this.relayNode = new AudioWorkletNode(context, "present-capture", {
+          numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+        });
+        const gain = this.relayGain = context.createGain();
+        gain.gain.value = 0;
+        node.port.onmessage = ({ data }) => {
+          if (this.run === run && this.state.status === "streaming" && data.type === "pcm" &&
+              data.revision === String(run) && context.currentTime - data.time < 0.2) {
+            link.sendAudio(data.buffer);
+          }
+        };
+        node.onprocessorerror = () => { if (this.run === run) this.interrupted(); };
+        source.connect(node);
+        node.connect(gain);
+        gain.connect(context.destination);
+      }
       const samples = new Float32Array(analyser.fftSize);
       const measure = () => {
         if (this.run !== run) return;
@@ -154,6 +192,16 @@ export class PhoneInput {
       track.stop();
     }
     this.stream = undefined;
+    if (this.relayNode) {
+      this.relayNode.port.onmessage = null;
+      this.relayNode.onprocessorerror = null;
+      this.relayNode.disconnect();
+      this.relayNode = undefined;
+    }
+    this.relayGain?.disconnect();
+    this.relayGain = undefined;
+    this.source?.disconnect();
+    this.source = undefined;
     if (this.context) {
       this.context.onstatechange = null;
       void this.context.close().catch(() => {});
