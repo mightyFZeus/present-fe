@@ -1,36 +1,18 @@
 export function AutomaticFollowingSection() {
-  return <section
-    className="landing-shell landing-following-section"
-    aria-labelledby="following-title"
-  >
-    <div className="landing-feature-copy">
-      <h2 id="following-title">Follow the thought.<br /><em>Not a script.</em></h2>
-      <p className="landing-lead">
-        Your deck gives Prezntly the context. Your voice gives it the direction.
-      </p>
-      <p>
-        Prezntly prepares the meaning behind your slides, then matches what you’re
-        discussing to that context. No separate script or recorded rehearsal.
-      </p>
-    </div>
+  return <section className="landing-shell landing-following-section" aria-labelledby="following-title">
+    <h2 id="following-title">Go <em>off script.</em></h2>
     <dl className="landing-following-notes">
       <div>
-        <dt>Stay with the topic.</dt>
-        <dd>Explain an idea naturally. Prezntly can bring the relevant slide into view.</dd>
+        <dt>Speak in your own words.</dt>
+        <dd>Prezntly compares what you say with the ideas on each slide. No script or rehearsal required.</dd>
       </div>
       <div>
-        <dt>Revisit an earlier point.</dt>
-        <dd>
-          A question can take you back. Following can match an earlier slide, and
-          the viewer keeps a Return to main control close at hand.
-        </dd>
+        <dt>Take a question.</dt>
+        <dd>Revisit a previous slide by topic, then choose Return to main to pick up where you left off.</dd>
       </div>
       <div>
-        <dt>Keep the final say.</dt>
-        <dd>
-          Clear context helps the match. When it’s unclear, the current slide stays
-          in place. Manual navigation is always available.
-        </dd>
+        <dt>Keep your place.</dt>
+        <dd>If the match is unclear, your slide stays put. You can always move it yourself.</dd>
       </div>
     </dl>
   </section>;

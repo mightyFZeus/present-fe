@@ -82,3 +82,58 @@ button, a, input, [tabindex] { -webkit-tap-highlight-color: transparent; }
 .credit-notice-actions button:hover { background: var(--surface-muted); }
 .credit-notice-actions a { background: var(--accent); color: white; border-color: var(--accent); }
 .credit-notice-actions a:hover { background: var(--accent-hover); }
+
+/* Shared by the public stage, sign-in and workspace chrome. */
+:root {
+  --studio-dark: oklch(.213 .011 194);
+  --studio-grain: url("/landing/grain.svg");
+  --studio-mint: oklch(.80 .07 160);
+  --studio-cream: oklch(.94 .012 95);
+  --studio-paper: oklch(.986 .006 98);
+  --button-radius: 40px;
+  --studio-ease: cubic-bezier(.23, 1, .32, 1);
+}
+.credit-notice { background: var(--studio-paper); border-radius: 22px; }
+.credit-notice-actions :is(button, a) { border-radius: var(--button-radius); flex: 1 0 auto; justify-content: center; font-weight: 600; }
+
+/* Labels fill their action column. Icon controls keep their own touch target. */
+:is(.pricing-plan-action, .auth-retry, .phone-card button, .button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: .65rem 1rem;
+  font-weight: 600;
+  border-radius: var(--button-radius);
+}
+:is(.pricing-plan-action, .auth-retry, .phone-card button) { width: 100%; }
+.pricing-plan-action[data-variant="mint"] { color: var(--studio-dark); background: var(--studio-mint); }
+.pricing-plan-action[data-variant="outline"] { border: 1px solid currentColor; }
+.pricing-plan-action[data-variant="soft"] { background: #334942; }
+.pricing-plan-action[data-variant]:hover { background: var(--landing-hover); color: var(--studio-dark); }
+
+@keyframes studio-in {
+  from { opacity: .35; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes studio-pop {
+  from { opacity: .45; transform: scale(.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.button, .auth-retry, .icon-button, .text-button, .pricing-plan-action,
+    .credit-notice-actions > *, .phone-card button, .profile-page a,
+    .landing-primary-link, .landing-secondary-link, .landing-sign-in) {
+    transition: background-color 180ms, color 180ms, border-color 180ms, scale 160ms var(--studio-ease);
+  }
+  :where(button, .button, .pricing-plan-action, .landing-primary-link, .landing-sign-in):not(:disabled):active {
+    scale: .98;
+  }
+  :is(.auth-login, .phone-card, .billing-sheet, .billing-main h1, .workspace-auth-form, .phone-state) {
+    animation: studio-in 460ms var(--studio-ease) backwards;
+  }
+  .billing-sheet { animation-delay: 80ms; }
+  dialog[open] { animation: studio-pop 240ms var(--studio-ease); }
+}

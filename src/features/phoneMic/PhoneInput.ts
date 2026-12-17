@@ -1,4 +1,5 @@
 import { getApiOrigin } from "@/lib/api/axiosClient";
+import { accessIssue, microphoneIssues, type MicrophoneIssue } from "@/features/audio/microphoneIssues";
 import { MicLink } from "./MicLink";
 
 export interface PhoneState {
@@ -6,6 +7,7 @@ export interface PhoneState {
   relay?: boolean;
   challenge?: string;
   message?: string;
+  issue?: MicrophoneIssue;
   inputs?: MediaDeviceInfo[];
   selected?: string;
 }
@@ -39,8 +41,8 @@ export class PhoneInput {
   pair(code: string) {
     const origin = getApiOrigin();
     if (!origin || !/^\d{6}$/.test(code)) return this.disconnect("Enter a valid six-digit code.");
-    if (!window.isSecureContext || !navigator.mediaDevices) {
-      return this.disconnect("Open the secure Prezntly link in a browser that supports microphone access.");
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      return this.disconnect(microphoneIssues.unsupported.message, "unsupported");
     }
     this.disconnect();
     this.set({ status: "pairing" });
@@ -82,7 +84,8 @@ export class PhoneInput {
     const track = this.stream?.getAudioTracks()[0];
     const link = this.link;
     if (!link) return;
-    if (document.hidden || !track || this.state.status !== "ready" || track.readyState !== "live" || track.muted) {
+    if (track?.muted) return this.interrupted("muted");
+    if (document.hidden || !track || this.state.status !== "ready" || track.readyState !== "live") {
       this.pause("Enable your microphone before you start Following.");
       return;
     }
@@ -169,9 +172,16 @@ export class PhoneInput {
     this.wake = undefined;
   }
 
-  private interrupted = () => {
+  dismissNotice() {
+    this.set({ ...this.state, issue: undefined });
+  }
+
+  private deviceChanged = () => this.interrupted();
+
+  private interrupted = (issue?: MicrophoneIssue) => {
     if (document.hidden && this.state.status === "streaming") this.backgroundBlocked = true;
-    this.pause("Your phone interrupted the microphone. Enable it again, then resume Following on the presentation device.");
+    this.pause(issue ? microphoneIssues[issue].message :
+      "Your phone interrupted the microphone. Enable it again, then resume Following on the presentation device.", issue);
   };
 
   async enable(deviceId = this.preferredInput) {
@@ -180,9 +190,11 @@ export class PhoneInput {
     if (this.stream) this.pause();
     const run = ++this.run;
     this.set({ status: "permission" });
+    let requestingMicrophone = false;
     try {
       const context = this.context = new AudioContext();
       const resumed = context.resume().then(() => true, () => false);
+      requestingMicrophone = true;
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true,
@@ -190,15 +202,21 @@ export class PhoneInput {
         },
         video: false,
       });
+      requestingMicrophone = false;
       if (this.run !== run) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
       this.stream = stream;
       const track = stream.getAudioTracks()[0];
-      track.onended = track.onmute = this.interrupted;
-      if (!await resumed || track.readyState !== "live" || track.muted) throw new Error();
+      if (!track) return this.interrupted("unavailable");
+      track.onmute = () => { if (this.run === run) this.interrupted("muted"); };
+      track.onended = () => { if (this.run === run) this.interrupted("unavailable"); };
+      const running = await resumed;
       if (this.run !== run) return;
+      if (track.readyState !== "live") return this.interrupted("unavailable");
+      if (track.muted || track.enabled === false) return this.interrupted("muted");
+      if (!running) return this.interrupted();
       context.onstatechange = () => {
         if (this.run !== run || context.state === "running") return;
         if (link.relay || this.state.status !== "streaming") this.interrupted();
@@ -244,7 +262,7 @@ export class PhoneInput {
       measure();
       const inputs = await navigator.mediaDevices.enumerateDevices().catch(() => []);
       if (this.run !== run) return;
-      navigator.mediaDevices.addEventListener("devicechange", this.interrupted);
+      navigator.mediaDevices.addEventListener("devicechange", this.deviceChanged);
       this.preferredInput = deviceId;
       this.set({
         status: "ready", inputs: inputs.filter((d) => d.kind === "audioinput"),
@@ -258,9 +276,8 @@ export class PhoneInput {
     } catch (error) {
       if (this.run !== run) return;
       this.preferredInput = "";
-      this.pause(error instanceof DOMException && error.name === "NotAllowedError"
-        ? "Allow microphone access in your browser. Then try again."
-        : "This microphone is unavailable. Reconnect it or try the default input.");
+      if (requestingMicrophone) this.interrupted(accessIssue(error));
+      else this.interrupted();
     }
   }
 
@@ -269,7 +286,7 @@ export class PhoneInput {
     this.clearSilenceWatch();
     cancelAnimationFrame(this.frame);
     if (this.meter) this.meter.value = 0;
-    navigator.mediaDevices?.removeEventListener("devicechange", this.interrupted);
+    navigator.mediaDevices?.removeEventListener("devicechange", this.deviceChanged);
     for (const track of this.stream?.getTracks() ?? []) {
       track.onended = track.onmute = null;
       track.stop();
@@ -294,21 +311,21 @@ export class PhoneInput {
     if (this.state.status === "streaming") this.mediaControls(false);
   }
 
-  pause(message?: string) {
+  pause(message?: string, issue?: MicrophoneIssue) {
     const link = this.link;
     if (!link) return;
     this.release();
-    this.set({ status: "paused", message });
+    this.set({ status: "paused", message, issue });
     void link.transmit(null);
     link.send("paused");
   }
 
-  disconnect(message?: string) {
+  disconnect(message?: string, issue?: MicrophoneIssue) {
     this.release();
     document.removeEventListener("visibilitychange", this.visibility);
     this.link?.close();
     this.link = undefined;
     this.preferredInput = "";
-    this.set({ status: "idle", message });
+    this.set({ status: "idle", message, issue });
   }
 }

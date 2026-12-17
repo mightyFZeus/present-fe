@@ -6,7 +6,7 @@ product
 
 ## Users
 
-Presenters who upload an existing PDF or PowerPoint deck and speak naturally while
+Presenters who upload a document or slide deck and speak naturally while
 the application follows the relevant slide. They glance between their laptop,
 slides and microphone controls while presenting. No rehearsal or slide scripting
 is required by the intended workflow.

@@ -1,0 +1,36 @@
+.mic-notice {
+  margin: auto;
+  width: min(27rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: clamp(20px, 4vw, 32px);
+  background: var(--studio-paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  text-align: left;
+}
+.mic-notice::backdrop { background: rgb(4 18 19 / 68%); }
+.mic-notice-head { display: flex; align-items: center; justify-content: space-between; }
+.mic-notice-head > * {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--button-radius);
+}
+.mic-notice-head span { background: var(--studio-dark); color: var(--studio-mint); }
+.mic-notice-head button:hover { background: var(--surface-muted); }
+.mic-notice h2 { margin: 20px 0 10px; font: 400 clamp(30px, 6vw, 38px)/1.1 var(--font-display); }
+.mic-notice p { font-size: .96rem; line-height: 1.55; color: var(--muted); }
+.mic-notice-actions { display: grid; gap: 10px; margin-top: 24px; }
+.mic-notice-actions button {
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: var(--button-radius);
+  font-weight: 600;
+}
+.mic-notice-actions button:first-child { background: var(--accent); color: white; border-color: transparent; }
+.mic-notice-actions button:hover:not(:disabled) { background: var(--surface-muted); }
+.mic-notice-actions button:first-child:hover:not(:disabled) { background: var(--accent-hover); }
+.mic-notice-actions button:disabled { opacity: .6; }

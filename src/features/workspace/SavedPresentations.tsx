@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Check, FileText, FileUp, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, FileText, FileUp, LayoutGrid, List, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { presentationsApi, useListPresentationsInfiniteQuery } from "@/features/presentations/presentationsApi";
+import { documentTitle } from "@/features/presentations/documentFormats";
 import type { PresentationSummary } from "@/features/presentations/presentationTypes";
 import { useAppSelector, useAppStore } from "@/store/hooks";
 import { usePreparationCreditNotice } from "@/features/credits/useCreditNotices";
@@ -140,7 +141,7 @@ function SavedPresentationCard({
           {preparing ?
             <DeckPreparationMark queued={presentation.status === "queued"} /> : <>
           <span className="saved-cover-format"><FileText size={15} strokeWidth={1.5} />{presentation.format.toUpperCase()}</span>
-          <span className="saved-cover-title">{presentation.filename.replace(/\.(pdf|pptx)$/i, "")}</span>
+          <span className="saved-cover-title">{documentTitle(presentation.filename)}</span>
           <span className="saved-cover-bottom"><span>PREZNTLY / DECK</span><ArrowUpRight size={20} /></span>
           </>}
         </span>
@@ -282,6 +283,7 @@ export function SavedPresentations({
   const store = useAppStore();
   const generation = useAppSelector((state) => state.auth.generation);
   const pendingWrites = useAppSelector((state) => state.workspace.savedPending);
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [showUpload, setShowUpload] = useState(false);
   const [selection, setSelection] = useState<{
     generation: number;
@@ -428,12 +430,15 @@ export function SavedPresentations({
     setBatch(null);
   };
 
+  const readyCount = presentations.filter((deck) => deck.status === "ready" && deck.canPresent !== false).length;
   return <section className="saved-presentations" aria-labelledby="saved-presentations-title" aria-busy={query.isFetching}>
     <div className="section-heading saved-heading">
       <div className="library-heading-copy">
-        <p className="eyebrow">Your presentation studio</p>
-        <h1 id="saved-presentations-title" tabIndex={-1}>Your presentations</h1>
-        <p>A place for your ideas, before they take the stage.</p>
+        <h1 id="saved-presentations-title" tabIndex={-1}>Your <em>presentations</em></h1>
+        {!loading && presentations.length > 0 && <p className="library-summary">
+          {presentations.length} {presentations.length === 1 ? "deck" : "decks"}{query.hasNextPage ? " shown" : ""}
+          <span aria-hidden="true"> · </span>{readyCount} ready to present
+        </p>}
       </div>
       <div className="library-heading-actions">
       {canUpload && <button type="button" className="button primary" disabled={!authenticated} onClick={() => {
@@ -449,80 +454,89 @@ export function SavedPresentations({
       ><RefreshCw size={15} aria-hidden="true" /></button>
       </div>
     </div>
-    {canUpload && <><div className="library-guide" aria-label="Presentation workflow">
-      <span><b>01</b> Bring your deck</span>
-      <span><b>02</b> Find your flow</span>
-      <span><b>03</b> Take the stage</span>
-    </div>
-    <div className="library-upload" hidden={!showUpload && (loading || !!query.error || presentations.length > 0)}>
+    {canUpload && <div className="library-upload" hidden={!showUpload && (loading || !!query.error || presentations.length > 0)}>
       {!loading && !query.error && !presentations.length && <div className="library-empty-copy">
         <h2>No presentations yet</h2>
-        <p>Your uploaded files will live here. Add your first PDF or PowerPoint to get started.</p>
+        <p>Your uploaded files will live here. Add a document or slide deck to get started.</p>
       </div>}
       <UploadPanel controller={controller} library onUploaded={onUploaded} members={scope && canManage ? members ?? [] : undefined} />
-    </div></>}
+    </div>}
     {!canManage && !loading && !query.error && presentations.length === 0 &&
       <p>Your workspace owner has not assigned you any decks yet.</p>}
-    {canManage && presentations.length > 0 && <div
-      className="saved-selection"
-      aria-label="Presentation selection"
-    >
-      <label className="saved-select-all">
-        <input
-          ref={selectAll}
-          type="checkbox"
-          checked={allSelected}
-          disabled={locked || !eligible.length}
-          onChange={(event) => {
-            if (!sameAccount() || locked) return;
-            const checked = event.currentTarget.checked;
-            setSelection({
-              generation,
-              ids: checked ? eligible.map((presentation) => presentation.id) : [],
-            });
-            setFailures([]);
-            setNotice(null);
-          }}
-        />
-        Select all shown
-      </label>
-      <span className="saved-selection-count" role="status">{selected.length} selected</span>
-      <div className="saved-selection-actions">
-        <button
-          type="button"
-          className="text-button"
-          disabled={locked || !selected.length}
-          onClick={() => {
-            if (!sameAccount()) return;
-            setSelection({
-              generation,
-              ids: [],
-            });
-            setFailures([]);
-            setNotice(null);
-          }}
-        >Clear selection</button>
-        <button
-          ref={deleteSelected}
-          type="button"
-          className="button secondary"
-          disabled={locked || !selected.length || selectedPending}
-          onClick={() => {
-            if (!sameAccount() || selectedPending) return;
-            setConfirmation([...selected]);
-            setNotice(null);
-          }}
-        >
-          <Trash2 size={15} aria-hidden="true" />
-          {failures.length ? "Retry selected" : "Delete selected"}
+    {presentations.length > 0 && <div className="library-tools">
+      {canManage && <div
+        className="saved-selection"
+        data-selected={selected.length > 0}
+        aria-label="Presentation selection"
+      >
+        <label className="saved-select-all">
+          <input
+            ref={selectAll}
+            type="checkbox"
+            checked={allSelected}
+            disabled={locked || !eligible.length}
+            onChange={(event) => {
+              if (!sameAccount() || locked) return;
+              const checked = event.currentTarget.checked;
+              setSelection({
+                generation,
+                ids: checked ? eligible.map((presentation) => presentation.id) : [],
+              });
+              setFailures([]);
+              setNotice(null);
+            }}
+          />
+          Select all shown
+        </label>
+        <span className="saved-selection-count" role="status">{selected.length} selected</span>
+        <div className="saved-selection-actions">
+          <button
+            type="button"
+            className="text-button"
+            disabled={locked || !selected.length}
+            onClick={() => {
+              if (!sameAccount()) return;
+              selectAll.current?.focus();
+              setSelection({
+                generation,
+                ids: [],
+              });
+              setFailures([]);
+              setNotice(null);
+            }}
+          >Clear selection</button>
+          <button
+            ref={deleteSelected}
+            type="button"
+            className="button secondary"
+            disabled={locked || !selected.length || selectedPending}
+            onClick={() => {
+              if (!sameAccount() || selectedPending) return;
+              setConfirmation([...selected]);
+              setNotice(null);
+            }}
+          >
+            <Trash2 size={15} aria-hidden="true" />
+            {failures.length ? "Retry selected" : "Delete selected"}
+          </button>
+        </div>
+        <p className="saved-selection-hint">
+          Select all applies to the presentations shown here. New pages stay unselected.
+        </p>
+        {selectedPending && !batch && <p className="supporting" role="status">
+          Wait for the selected presentation’s current action to finish.
+        </p>}
+      </div>}
+      <div className="library-views" role="group" aria-label="Presentation layout">
+        <button type="button" aria-label="Grid view" title="Grid view"
+          aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>
+          <LayoutGrid size={17} aria-hidden="true" />
+        </button>
+        <button type="button" aria-label="List view" title="List view"
+          aria-pressed={layout === "list"} onClick={() => setLayout("list")}>
+          <List size={19} aria-hidden="true" />
         </button>
       </div>
-      <p className="saved-selection-hint">
-        Select all applies to available cards shown here. New pages stay unselected.
-      </p>
-      {selectedPending && !batch && <p className="supporting" role="status">
-        Wait for the selected presentation’s current action to finish.
-      </p>}
     </div>}
     {owned && confirmation && <div
       className="saved-bulk-confirm"
@@ -589,7 +603,7 @@ export function SavedPresentations({
       <span>Loading your presentations…</span>
       <div aria-hidden="true"><span /><span /><span /></div>
     </div> : <>
-      {presentations.length > 0 && <ul className="saved-list saved-grid">
+      {presentations.length > 0 && <ul className="saved-list saved-grid" data-layout={layout}>
         {presentations.map((presentation) => <SavedPresentationCard
           key={presentation.id}
           presentation={presentation}

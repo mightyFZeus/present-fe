@@ -1,3 +1,5 @@
+import { accessIssue, microphoneIssues, type MicrophoneIssue } from "./microphoneIssues";
+import { presentationPhoneOptionsChanged } from "@/features/workspace/presentationSlice";
 import { PhoneMicHost, canStart } from "@/features/phoneMic/PhoneMicHost";
 import type { AppStore } from "@/store/store";
 import { connectLiveSession, finishLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
@@ -13,7 +15,12 @@ export interface CaptureEnvironment {
 }
 const browserEnvironment: CaptureEnvironment = {
   context: () => new AudioContext(),
-  media: () => navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true }, video: false }),
+  media: () => {
+    if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("No microphone API", "NotSupportedError");
+    return navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true }, video: false,
+    });
+  },
   worklet: (context) => new AudioWorkletNode(context, "present-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] }),
 };
 interface Operation {
@@ -41,7 +48,11 @@ export class CaptureController {
   readonly phone: PhoneMicHost;
   constructor(private store: AppStore, private environment = browserEnvironment) {
     this.phone = new PhoneMicHost(store, (reason) => {
-      if (this.operation?.phone) this.hold(reason, true);
+      if (!this.operation?.phone) return;
+      this.hold(reason, true);
+      if (this.store.getState().workspace.phone === "paused") {
+        this.store.dispatch(presentationPhoneOptionsChanged(true));
+      }
     });
   }
   attach() { this.unsubscribe?.(); this.unsubscribe = this.store.subscribe(() => this.sync()); }
@@ -77,7 +88,10 @@ export class CaptureController {
     if (this.operation === op) this.operation = undefined;
     op.unbindLive?.(); op.unbindSession?.();
     if (op.phone) this.phone.hold();
-    for (const track of op.stream?.getTracks() ?? []) { track.onended = null; track.stop(); }
+    for (const track of op.stream?.getTracks() ?? []) {
+      track.onended = track.onmute = null;
+      track.stop();
+    }
     if (abortConnection) op.abort?.();
     if (op.node) {
       op.node.port.onmessage = null; op.node.onprocessorerror = null;
@@ -111,6 +125,10 @@ export class CaptureController {
     if (s && !s.held) this.store.dispatch(snapshotChanged({ snapshot: { ...s, held: true, version: s.version + 1 }, source: "control", at: Date.now() }));
   }
 
+  private interruptMicrophone(op: Operation, issue: MicrophoneIssue) {
+    if (this.valid(op)) this.hold(microphoneIssues[issue].message, true, issue);
+  }
+
   // Warm the context in the click; acquire muted permission before opening a paid stream.
   async start() {
     const state = this.store.getState();
@@ -122,7 +140,10 @@ export class CaptureController {
     void this.store.dispatch(stopLiveSession());
     let context: AudioContext;
     try { context = this.environment.context(); }
-    catch { this.store.dispatch(micChanged({ status: "error", error: "This browser cannot start audio capture." })); return; }
+    catch {
+      this.store.dispatch(micChanged({ status: "error", issue: "unsupported", error: "This browser cannot start audio capture." }));
+      return;
+    }
     const warming = context.resume().then(() => true, () => false);
     const next = { ...snapshot, held: false, version: snapshot.version + 1 };
     this.store.dispatch(snapshotChanged({ snapshot: next, source: "control", at: Date.now() }));
@@ -131,16 +152,29 @@ export class CaptureController {
     op.unbindSession = this.store.resources.registerCleanup("session", () => this.externalStop(op));
     op.unbindLive = this.store.resources.registerCleanup("live", () => this.externalStop(op));
     this.store.dispatch(micChanged({ status: "permission" }));
+    let requestingMicrophone = false;
     try {
       if (!await warming || !this.valid(op)) throw new Error("Audio could not be resumed.");
+      requestingMicrophone = !op.phone;
       const stream = op.phone
         ? await this.phone.takeStream((frame) => this.relayFrame(op, frame))
         : await this.environment.media();
+      requestingMicrophone = false;
       if (!this.valid(op)) { for (const track of stream?.getTracks() ?? []) track.stop(); return; }
       op.stream = stream;
-      for (const track of stream?.getTracks() ?? []) {
+      const tracks = stream?.getTracks() ?? [];
+      if (!op.phone && !tracks.length) return this.interruptMicrophone(op, "unavailable");
+      for (const track of tracks) {
+        if (op.phone) {
+          // The phone handles source mute. A WebRTC interruption can also mute a remote track.
+          track.onended = () => { if (this.valid(op)) this.hold("Phone audio stopped. Enable the phone microphone again.", true); };
+        } else {
+          if (track.readyState === "ended") return this.interruptMicrophone(op, "unavailable");
+          if (track.muted || track.enabled === false) return this.interruptMicrophone(op, "muted");
+          track.onmute = () => this.interruptMicrophone(op, "muted");
+          track.onended = () => this.interruptMicrophone(op, "unavailable");
+        }
         track.enabled = false;
-        track.onended = () => { if (this.valid(op)) this.hold("Your microphone disconnected. Start again when it is available.", true); };
       }
       // Our own beginLive invalidates previous streams. Keep session cleanup bound,
       // then rebind this operation's live cleanup immediately after that transition.
@@ -171,14 +205,22 @@ export class CaptureController {
       }
       context.onstatechange = () => { if (this.valid(op) && op.listening && context.state !== "running") this.hold("Audio was paused by the browser. Resume when ready.", true); };
       if (context.state !== "running" || !this.valid(op)) throw new Error("Audio is not active.");
-      for (const track of stream?.getTracks() ?? []) track.enabled = true;
+      for (const track of tracks) {
+        // We disabled the track during connection. Only source mute matters here.
+        if (!op.phone && track.muted) return this.interruptMicrophone(op, "muted");
+        if (!op.phone && track.readyState === "ended") return this.interruptMicrophone(op, "unavailable");
+        track.enabled = true;
+      }
       op.listening = true;
       this.store.dispatch(micChanged({ status: "listening" })); this.sync();
     } catch (error: unknown) {
       if (!this.valid(op)) return;
-      const denied = error instanceof DOMException && error.name === "NotAllowedError";
+      const issue = requestingMicrophone ? accessIssue(error) : undefined;
       this.dispose(op); void this.store.dispatch(stopLiveSession()); this.markHeld();
-      this.store.dispatch(micChanged({ status: "error", error: denied ? "Microphone permission was denied. Allow access in your browser, then try again." : "Following could not start. Check microphone access and the live connection, then try again." }));
+      this.store.dispatch(micChanged({
+        status: "error", issue,
+        error: issue ? microphoneIssues[issue].message : "Following could not start. Check microphone access and the live connection, then try again.",
+      }));
     }
   }
 
@@ -235,7 +277,7 @@ export class CaptureController {
     }
   }
 
-  hold(message?: string, closeTransport = false) {
+  hold(message?: string, closeTransport = false, issue?: MicrophoneIssue) {
     const pending = this.operation && !this.operation.listening;
     if (this.operation) this.dispose(this.operation);
     const { workspace, live } = this.store.getState();
@@ -243,7 +285,7 @@ export class CaptureController {
       void this.store.dispatch(stopLiveSession());
     }
     this.markHeld();
-    this.store.dispatch(micChanged({ status: "held", error: message }));
+    this.store.dispatch(micChanged({ status: "held", error: message, issue }));
   }
   stop(graceful = true) {
     if (this.operation) this.dispose(this.operation);

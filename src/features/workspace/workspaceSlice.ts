@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { labelIsAtLeastAsNew, type SavedPresentationChanges } from "./libraryHelpers";
+import type { MicrophoneIssue } from "@/features/audio/microphoneIssues";
 import type { NavigationSnapshot } from "@/features/live/liveTypes";
 
 export type PhoneStatus = "computer" | "pairing" | "waiting" | "confirm" | "linking" |
@@ -14,7 +15,7 @@ export interface WorkspaceState {
   upload: { status: "idle" | "uploading" | "error"; error: string | null; intent: number };
   images: Record<string, { status: "loading" | "ready" | "error"; error?: string }>;
   phone: PhoneStatus;
-  mic: { status: MicStatus; level: number; error: string | null };
+  mic: { status: MicStatus; level: number; error: string | null; issue?: MicrophoneIssue };
   google: { status: "unconfigured" | "loading" | "ready" | "error"; retry: number };
   handledSession: string | null;
   handledSequence: number;
@@ -100,11 +101,14 @@ const slice = createSlice({
     },
     phoneChanged(state, action: PayloadAction<PhoneStatus>) {
       state.phone = action.payload;
+      if (action.payload !== "computer") delete state.mic.issue;
       if (["computer", "pairing", "ready"].includes(action.payload) && state.mic.status === "held") {
         state.mic.error = null;
       }
     },
-    micChanged(state, action: PayloadAction<{ status: MicStatus; error?: string | null }>) {
+    micNoticeDismissed(state) { delete state.mic.issue; },
+    micChanged(state, action: PayloadAction<{ status: MicStatus; error?: string | null; issue?: MicrophoneIssue }>) {
+      state.mic.issue = action.payload.issue;
       state.mic.status = action.payload.status; state.mic.error = action.payload.error ?? null;
       if (action.payload.status !== "listening") state.mic.level = 0;
     },
@@ -113,5 +117,5 @@ const slice = createSlice({
     googleRetry(state) { state.google.retry += 1; },
   },
 });
-export const { workspaceReset, deckSelected, deckRenamed, deckCleared, savedPresentationRenamed, savedPresentationDeleted, savedMutationStarted, savedMutationFinished, snapshotChanged, proposalHandled, uploadStarted, uploadFinished, uploadFailed, uploadCancelled, imageChanged, phoneChanged, micChanged, micLevel, googleStatus, googleRetry } = slice.actions;
+export const { workspaceReset, deckSelected, deckRenamed, deckCleared, savedPresentationRenamed, savedPresentationDeleted, savedMutationStarted, savedMutationFinished, snapshotChanged, proposalHandled, uploadStarted, uploadFinished, uploadFailed, uploadCancelled, imageChanged, phoneChanged, micChanged, micNoticeDismissed, micLevel, googleStatus, googleRetry } = slice.actions;
 export const workspaceReducer = slice.reducer;

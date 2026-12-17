@@ -4,7 +4,7 @@ import { publicPageMetadata } from "@/lib/siteMetadata";
 export const metadata = publicPageMetadata(
   "/pricing",
   "Pricing | Prezntly",
-  "Compare Prezntly’s monthly credit allowances and prices for preparing decks and presenting live.",
+  "Compare monthly and yearly prices, monthly credit allowances and workspace sizes for each Prezntly plan.",
 );
 
 export default function Pricing() { return <PricingPage />; }

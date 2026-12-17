@@ -180,62 +180,69 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
     window.location.assign(currentReview.authorizationUrl);
   }
 
-  return <div className={`present-landing pricing-page ${landingSans.variable}`}>
+  return <div className={`present-landing pricing-page billing-page ${landingSans.variable}`}>
     <LandingHeader />
-    <main className="landing-shell pricing-intro" aria-labelledby="billing-title">
-      <h1 id="billing-title">{title}</h1>
-      {status === "restoring" && <p role="status">Loading your account…</p>}
-      {status === "unauthenticated" && <section className="auth-page billing-sign-in">
-        <div>
-          <p>{returning ? "Sign in to see your payment status." : "Sign in to continue to checkout."}</p>
-          <GoogleSignIn />
-          <PasswordSignIn />
-        </div>
-      </section>}
-      {status === "authenticated" && !validScope && <p role="alert">Choose a valid workspace.</p>}
-      {status === "authenticated" && returning && isBillingReference(reference) &&
-        <PaymentStatus reference={reference} />}
-      {status === "authenticated" && returning && !isBillingReference(reference) &&
-        <p role="alert">The payment reference is missing or invalid.</p>}
-      {owner && topUp && (!scope || (current && !subscription.isError)) && <CreditTopUpCheckout workspaceId={scope} />}
-      {owner && !returning && subscription.isError &&
-        <p role="alert">{scope ? "You need workspace billing access to continue." : "We could not load your subscription."}</p>}
-      {owner && scope && !returning && !current && subscription.isFetching && <p role="status">Opening workspace billing…</p>}
-      {owner && !returning && !topUp && current && !subscription.isError && <div>
-        {scope && <p><Link href={workspaceBillingHref(scope, { topUp: "1" })}>Add workspace credits</Link></p>}
-        {current.plan && <p>{plans[current.plan]} plan · {current.status}</p>}
-        {current.periodStart && <p>Cycle started {dates.format(new Date(current.periodStart))}.</p>}
-        {current.periodEnd && <p>Next payment due {dates.format(new Date(current.periodEnd))}.</p>}
-        {current.status === "active" &&
-          <p>{numbers.format(current.remainingCredits)} subscription credits remaining</p>}
-        {current.pendingReference && <p><Link href={`/billing/return?reference=${current.pendingReference}`}>
-          View pending payment
-        </Link></p>}
-        {plan && current.status !== "active" &&
-          <button className="pricing-plan-action" type="button" onClick={() => void openCheckout()}
-            disabled={checkout.isLoading}>
-            {checkout.isLoading ? "Opening Paystack…" : `Pay for ${plans[plan]}`}
+    <main className="landing-shell billing-main" aria-labelledby="billing-title">
+      <div className="billing-intro">
+        <h1 id="billing-title">{title}</h1>
+        <p>{returning ? "Check the status of your Paystack payment." :
+          topUp ? "Add to your balance and keep your current plan." :
+          "Review your plan, credit balance and next payment."}</p>
+      </div>
+      <div className="billing-sheet">
+        {status === "restoring" && <p role="status">Loading your account…</p>}
+        {status === "unauthenticated" && <section className="auth-page billing-sign-in">
+          <div>
+            <p>{returning ? "Sign in to see your payment status." : "Sign in to continue to checkout."}</p>
+            <GoogleSignIn />
+            <PasswordSignIn />
+          </div>
+        </section>}
+        {status === "authenticated" && !validScope && <p role="alert">Choose a valid workspace.</p>}
+        {status === "authenticated" && returning && isBillingReference(reference) &&
+          <PaymentStatus reference={reference} />}
+        {status === "authenticated" && returning && !isBillingReference(reference) &&
+          <p role="alert">The payment reference is missing or invalid.</p>}
+        {owner && topUp && (!scope || (current && !subscription.isError)) && <CreditTopUpCheckout workspaceId={scope} />}
+        {owner && !returning && subscription.isError &&
+          <p role="alert">{scope ? "You need workspace billing access to continue." : "We could not load your subscription."}</p>}
+        {owner && scope && !returning && !current && subscription.isFetching && <p role="status">Opening workspace billing…</p>}
+        {owner && !returning && !topUp && current && !subscription.isError && <div>
+          {scope && <p><Link href={workspaceBillingHref(scope, { topUp: "1" })}>Add workspace credits</Link></p>}
+          {current.plan && <p className="billing-plan-name">{plans[current.plan]} plan · {current.status}</p>}
+          {current.periodStart && <p>Cycle started {dates.format(new Date(current.periodStart))}.</p>}
+          {current.periodEnd && <p>Next payment due {dates.format(new Date(current.periodEnd))}.</p>}
+          {current.status === "active" &&
+            <p>{numbers.format(current.remainingCredits)} subscription credits remaining</p>}
+          {current.pendingReference && <p><Link href={`/billing/return?reference=${current.pendingReference}`}>
+            View pending payment
+          </Link></p>}
+          {plan && current.status !== "active" &&
+            <button className="pricing-plan-action" type="button" onClick={() => void openCheckout()}
+              disabled={checkout.isLoading}>
+              {checkout.isLoading ? "Opening Paystack…" : `Pay for ${plans[plan]}`}
+            </button>}
+          {!upgrade && upgradeOptions.length > 0 && <p>
+            {upgradeOptions.map((target) => <Link className="pricing-plan-action"
+              href={workspaceBillingHref(scope, { plan: target })} key={target}>
+              Upgrade to {plans[target]}
+            </Link>)}
+          </p>}
+          {upgrade && !currentReview && <button className="pricing-plan-action" type="button"
+            onClick={() => void openCheckout()} disabled={checkout.isLoading}>
+            {checkout.isLoading ? "Loading your quote…" : `Review upgrade to ${plans[plan]}`}
           </button>}
-        {!upgrade && upgradeOptions.length > 0 && <p>
-          {upgradeOptions.map((target) => <Link className="pricing-plan-action"
-            href={workspaceBillingHref(scope, { plan: target })} key={target}>
-            Upgrade to {plans[target]}
-          </Link>)}
-        </p>}
-        {upgrade && !currentReview && <button className="pricing-plan-action" type="button"
-          onClick={() => void openCheckout()} disabled={checkout.isLoading}>
-          {checkout.isLoading ? "Loading your quote…" : `Review upgrade to ${plans[plan]}`}
-        </button>}
-        {currentReview && <UpgradeReview quote={currentReview.quote} onContinue={confirmUpgrade} />}
-        {checkoutMessage && <p role="alert">{checkoutMessage}</p>}
-        {checkout.isError && <p role="alert">
-          {checkout.error && "message" in checkout.error ? checkout.error.message : "Checkout is unavailable."}
-        </p>}
-      </div>}
-      {!returning && <p><Link href={topUp ? workspaceBillingHref(scope) : scope ? workspaceHref(scope) : "/pricing"}>
-        {topUp ? "View billing" : scope ? "Back to workspace" : "View plans"}
-      </Link></p>}
+          {currentReview && <UpgradeReview quote={currentReview.quote} onContinue={confirmUpgrade} />}
+          {checkoutMessage && <p role="alert">{checkoutMessage}</p>}
+          {checkout.isError && <p role="alert">
+            {checkout.error && "message" in checkout.error ? checkout.error.message : "Checkout is unavailable."}
+          </p>}
+        </div>}
+        {!returning && <p><Link href={topUp ? workspaceBillingHref(scope) : scope ? workspaceHref(scope) : "/pricing"}>
+          {topUp ? "View billing" : scope ? "Back to workspace" : "View plans"}
+        </Link></p>}
+      </div>
     </main>
-    <LandingFooter />
+    <LandingFooter compact />
   </div>;
 }

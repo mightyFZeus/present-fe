@@ -1,7 +1,7 @@
 export interface GoogleCredential { credential?: string; state?: string }
 export interface GoogleIdentity {
   initialize(options: { client_id: string; callback: (response: GoogleCredential) => void; auto_select: boolean }): void;
-  renderButton(element: HTMLElement, options: { type: string; theme: string; size: string; width: number; text: string; state: string }): void;
+  renderButton(element: HTMLElement, options: { type: string; theme: string; size: string; shape: string; width: number; text: string; state: string }): void;
   disableAutoSelect(): void;
 }
 declare global { interface Window { google?: { accounts: { id: GoogleIdentity } } } }
@@ -59,7 +59,15 @@ export class GoogleIdentityBroker {
         } });
       }
       if (this.clientId !== clientId) throw new Error("Google configuration changed. Reload the page.");
-      identity.renderButton(owner.element, { type: "standard", theme: "outline", size: "large", width: 220, text: "signin_with", state });
+      identity.renderButton(owner.element, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        shape: "pill",
+        width: Math.min(owner.element.clientWidth || 220, 400),
+        text: "signin_with",
+        state,
+      });
       if (active()) owner.status("ready");
     }).catch(() => { if (active()) owner.status("error"); });
     return () => { this.owners.delete(state); owner.element.replaceChildren(); };

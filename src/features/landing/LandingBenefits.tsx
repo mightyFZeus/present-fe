@@ -1,26 +1,15 @@
+import { ArrowDown } from "lucide-react";
 import { PresentationScene } from "./PresentationScene";
 
 export function LandingBenefits() {
-  return <section
-    id="features"
-    className="landing-shell landing-benefits"
-    aria-labelledby="benefits-title"
-  >
-    <div className="landing-benefit-copy">
-      <h2 id="benefits-title">One less thing<br /><em>to coordinate.</em></h2>
-      <p className="landing-lead">
-        You have a room to speak to. Prezntly helps with the slide changes.
-      </p>
-      <p>
-        Less reaching for a clicker. Less asking somebody else to advance the deck.
-        More room to explain, respond and stay with your audience.
-      </p>
-      <ul className="landing-benefit-points">
-        <li>Keep your existing PDF or PowerPoint deck.</li>
-        <li>Explain ideas in your own words.</li>
-        <li>Step in with manual controls whenever you need.</li>
-      </ul>
-    </div>
+  return <section id="features" className="landing-shell landing-benefits" aria-labelledby="benefits-title">
     <PresentationScene />
+    <div className="landing-feature-copy">
+      <h2 id="benefits-title">Eyes on <em>the room.</em></h2>
+      <p className="landing-lead">You know the story. You don’t have to memorize the slide numbers.</p>
+      <p>Explain a chart, answer a question, or circle back to an earlier point. Prezntly
+        follows the conversation through the slides you already made.</p>
+      <a href="#how-it-works">How it works <ArrowDown size={16} aria-hidden="true" /></a>
+    </div>
   </section>;
 }

@@ -343,3 +343,61 @@ test("Cadence preparation follows backend status and disappears on ready or fail
     }
   }
 });
+
+test("the chooser and upload action accept the same ten document formats", async (t) => {
+  const { acceptedDocuments, documentTitle } = load("../src/features/presentations/documentFormats.ts");
+  const formats = ["pdf", "pptx", "ppt", "odp", "docx", "doc", "odt", "rtf", "txt", "md"];
+  assert.deepEqual(acceptedDocuments.split(","), formats.map((format) => "." + format));
+  const f = fixture(t, (config) => {
+    const file = config.data.get("document");
+    assert.equal(config.data.get("memberIds"), JSON.stringify([OTHER]));
+    const format = file.name.split(".").at(-1).toLowerCase();
+    return reply({ data: { ...deck(ID, file.name), format, status: "queued" } }, 202);
+  });
+  for (const format of formats) {
+    const file = new File(["example"], "Report.v1." + format.toUpperCase());
+    assert.equal(documentTitle(file.name), "Report.v1");
+    const result = await uploadPresentation(f.store, file, [OTHER], OTHER).unwrap();
+    assert.equal(result.format, format);
+  }
+  assert.equal(f.calls.length, formats.length);
+});
+
+test("30 MB is a file limit and invalid uploads never reach the API", async (t) => {
+  const f = fixture(t, () => reply({ data: deck() }, 202));
+  const exact = new File([new Uint8Array(30_000_000)], "brief.docx");
+  await uploadPresentation(f.store, exact).unwrap();
+  for (const file of [
+    new File([exact, "x"], "large.docx"),
+    new File(["x"], "report.docx.exe"),
+    new File(["x"], "x".repeat(254) + ".txt"),
+    new File([], "empty.md"),
+  ]) {
+    const result = await uploadPresentation(f.store, file);
+    assert.equal(result.meta.requestStatus, "rejected");
+  }
+  assert.equal(f.calls.length, 1);
+});
+
+test("the workspace shows document limits and exposes zoom for a ready Word page", (t) => {
+  const { UploadPanel } = load("../src/features/workspace/UploadPanel.tsx");
+  const { SlideStage } = load("../src/features/workspace/SlideStage.tsx");
+  const { deckSelected } = load("../src/features/workspace/workspaceSlice.ts");
+  const { assetLoaded } = load("../src/features/presentations/assetsSlice.ts");
+  const { store, controller } = fixture(t, () => { throw new Error("Unexpected network request"); });
+  const render = (component, props) => renderToStaticMarkup(React.createElement(Provider, { store },
+    React.createElement(component, { controller, ...props })));
+  const picker = render(UploadPanel);
+  assert.match(picker, /30 MB and 50 pages or slides/);
+  assert.match(picker, /accept="\.pdf,\.pptx,\.ppt,\.odp,\.docx,\.doc,\.odt,\.rtf,\.txt,\.md"/);
+  const document = { ...deck(ID, "Report.docx"), format: "docx" };
+  store.dispatch(deckSelected(document));
+  store.dispatch(snapshotChanged({ snapshot: initialSnapshot(slides), source: "control", at: 0 }));
+  store.dispatch(assetLoaded({
+    key: "/v1/presentations/" + ID + "/slides/" + SLIDE + "/image",
+    url: "blob:fixture", contentType: "image/png", size: 10,
+  }));
+  const stage = render(SlideStage, { slides, deck: document });
+  assert.match(stage, /aria-label="Zoom preview"/);
+  assert.match(stage, /aria-pressed="false"/);
+});

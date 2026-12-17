@@ -72,7 +72,10 @@ const slice = createSlice({
         state.proposal = event.proposal;
         state.publishedSeq = event.transcriptSeq;
       }
-      if (event.type === "error") state.error = event.message ?? "Live session error.";
+      if (event.type === "error") {
+        state.proposal = null;
+        state.error = event.message ?? "Live session error.";
+      }
       if (event.type === "ended") {
         if (!stopping) state.status = "ended";
         state.acceptsAudio = false;

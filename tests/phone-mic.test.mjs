@@ -320,7 +320,7 @@ async function livePhone(t, relay, { deferAttach, mediaSession, delayedWake } = 
   assert.equal(state.status, "ready");
   return {
     socket, phone, wake, track, ...audio,
-    state: () => state.status, attached: () => attached, captures: () => captures,
+    state: () => state.status, issue: () => state.issue, attached: () => attached, captures: () => captures,
     hide(hidden = true) { doc.hidden = hidden; doc.dispatchEvent(new Event("visibilitychange")); },
     async start(expected = "streaming") {
       socket.emit("start");
@@ -330,6 +330,32 @@ async function livePhone(t, relay, { deferAttach, mediaSession, delayedWake } = 
     finishAttach() { finishAttach(); },
   };
 }
+
+test("phone microphone notices distinguish a mute, denied permission and intentional Hold", async (t) => {
+  const mic = await livePhone(t, false);
+  await mic.start();
+  const lateMute = mic.track.onmute;
+  lateMute();
+  assert.equal(mic.state(), "paused");
+  assert.equal(mic.issue(), "muted");
+  assert.equal(mic.track.onmute, null);
+  mic.phone.dismissNotice();
+  lateMute();
+  assert.equal(mic.issue(), undefined);
+
+  const denied = t.mock.method(navigator.mediaDevices, "getUserMedia", async () => {
+    throw new DOMException("Denied", "NotAllowedError");
+  });
+  await mic.phone.enable();
+  assert.equal(mic.issue(), "blocked");
+  denied.mock.restore();
+  mic.track.readyState = "live";
+  await mic.phone.enable();
+  assert.equal(mic.state(), "ready");
+  assert.equal(mic.issue(), undefined);
+  mic.phone.pause();
+  assert.equal(mic.issue(), undefined);
+});
 
 test("a live direct track survives a hidden page and a suspended meter until Hold", async (t) => {
   const mic = await livePhone(t, false);

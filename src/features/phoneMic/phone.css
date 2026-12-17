@@ -3,12 +3,12 @@
   min-height: 100dvh;
   place-items: center;
   padding: 1.1rem;
-  background: radial-gradient(ellipse at top, var(--accent-tint), var(--canvas) 65%);
+  background: var(--studio-dark) var(--studio-grain);
 }
 .phone-card {
-  width: min(100%, 26rem);
+  width: min(100%, 28rem);
   min-width: 0;
-  background: var(--surface);
+  background: var(--studio-paper);
   border-radius: 1.4rem;
   padding: clamp(1.2rem, 6vw, 2rem);
   border: 1px solid var(--line);
@@ -18,8 +18,8 @@
 }
 .phone-card, .phone-card form, .phone-state { display: grid; gap: 1rem; }
 .phone-card form, .phone-card label { min-width: 0; }
-.phone-brand { display: flex; align-items: center; gap: .4rem; color: var(--accent); font-weight: 650; }
-.phone-card h1 { font: 2.6rem/1.1 var(--font-display); letter-spacing: -.02em; }
+.phone-brand { display: flex; align-items: center; gap: .4rem; font-size: 1.25rem; letter-spacing: -.03em; font-weight: 650; margin-bottom: .25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.phone-card h1 { font: clamp(2rem, 10vw, 3rem)/1.1 var(--font-display); letter-spacing: -.02em; }
 .phone-card input, .phone-card select {
   width: 100%;
   min-width: 0;
@@ -31,7 +31,7 @@
 }
 .phone-card select { margin-top: .4rem; }
 .phone-card input, .phone-card .phone-code {
-  font: 600 1.85rem/1.4 var(--font-mono);
+  font: 500 2rem/1.4 var(--font-mono);
   text-align: center;
   letter-spacing: .18em;
   color: var(--accent);
@@ -45,11 +45,19 @@
   background: var(--accent);
   color: white;
   font-weight: 600;
-  border-radius: .7rem;
+  border-radius: var(--button-radius);
 }
 .phone-card button:disabled { opacity: .55; }
 .phone-card .phone-leave { color: var(--ink); background: var(--surface-muted); }
 .phone-card .phone-live { background: var(--danger); }
 .phone-card meter { width: 100%; height: 1.3rem; accent-color: var(--accent); }
-.phone-tip { font-size: .875rem; color: var(--muted); }
+.phone-tip { padding-top: 1rem; border-top: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
 .phone-card [role="alert"] { color: var(--danger); }
+
+.phone-card input:focus-visible { background: white; }
+.phone-card .phone-code { padding: .65rem; background: var(--accent-tint); border-radius: 14px; }
+.phone-card button:hover:not([disabled], .phone-live, .phone-leave) { background: var(--accent-hover); }
+.phone-card .phone-leave:hover:not(:disabled) { background: var(--line); }
+@media (prefers-reduced-motion: no-preference) {
+  .phone-card .phone-code { animation: studio-pop 280ms var(--studio-ease); }
+}

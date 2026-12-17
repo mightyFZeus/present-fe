@@ -37,7 +37,7 @@ body:has(.transcript-reader[open]) {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 20px;
   background: var(--surface);
   color: var(--ink);
 }
@@ -61,7 +61,10 @@ body:has(.transcript-reader[open]) {
 
 .transcript-reader-header {
   flex-shrink: 0;
-  padding: 12px clamp(12px, 3vw, 32px);
+  padding: 16px clamp(12px, 3vw, 32px);
+  --ink: var(--studio-cream);
+  color: var(--ink);
+  background: var(--studio-dark) var(--studio-grain);
   border-bottom: 1px solid var(--line);
 }
 
@@ -71,8 +74,7 @@ body:has(.transcript-reader[open]) {
 
 .transcript-reader-header h3 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font: 400 clamp(24px, 3vw, 34px)/1.1 var(--font-display);
 }
 
 .transcript-reader-header .button {
@@ -88,10 +90,19 @@ body:has(.transcript-reader[open]) {
 }
 
 .transcript-reader-text {
-  max-width: 84ch;
+  max-width: 68ch;
   margin: 0 auto;
   font: inherit;
-  line-height: 1.65;
+  font-size: clamp(16px, 1.2vw, 18px);
+  line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.transcript-reader-header .button { background: var(--studio-mint); color: var(--studio-dark); }
+.transcript-reader-header :focus-visible { outline-color: var(--studio-mint); }
+.transcript-list .transcript-row-actions .text-button { color: var(--accent); min-height: 44px; }
+@media (max-width: 560px) {
+  .transcript-list .transcript-row-actions { width: 100%; }
+  .transcript-row-actions > * { flex: 1 1 auto; }
 }

@@ -31,8 +31,8 @@
 .presentation-toolbar {
   position: absolute; z-index: 2; left: 50%; bottom: max(20px, env(safe-area-inset-bottom));
   transform: translateX(-50%); max-width: calc(100% - 24px);
-  color: var(--stage-text); background: oklch(0.29 0.012 200);
-  border: 1px solid oklch(0.42 0.012 200); border-radius: 10px; padding: 5px;
+  color: var(--studio-cream); background: var(--studio-dark) var(--studio-grain);
+  border: 1px solid oklch(0.42 0.012 200); border-radius: 18px; padding: 6px;
   transition: opacity 160ms ease-out, visibility 160ms ease-out;
 }
 .presentation-toolbar.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -40,9 +40,9 @@
 .presentation-control-row { flex-wrap: wrap; justify-content: center; }
 .presentation-control-row button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  flex-shrink: 0; min-width: 40px; min-height: 40px; padding: 8px;
-  color: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px;
-  font-size: 12px; line-height: 1.2;
+  flex-shrink: 0; min-width: 40px; min-height: 44px; padding: 8px;
+  color: inherit; background: transparent; border: 1px solid transparent; border-radius: var(--button-radius);
+  font-size: 13px; line-height: 1.2;
 }
 .presentation-control-row button:hover:not(:disabled) { background: oklch(0.36 0.012 200); }
 .presentation-control-row button:focus-visible { outline-color: oklch(0.8 0.07 185); outline-offset: 1px; }
@@ -51,7 +51,8 @@
 .presentation-count { min-width: 41px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 .presentation-status { display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 11px; white-space: nowrap; }
 .presentation-status .status-dot { background: oklch(0.62 0.01 190); }
-.presentation-status .status-dot.active { background: oklch(0.8 0.07 185); }
+.presentation-status:has(.status-dot.active) { color: var(--studio-mint); }
+.presentation-status .status-dot.active { background: currentColor; }
 .presentation-error { max-width: 65ch; margin: 4px 8px 7px; font-size: 12px; line-height: 1.5; color: oklch(0.9 0.06 35); }
 @media (max-width: 600px) {
   .presentation-toolbar { bottom: max(10px, env(safe-area-inset-bottom)); width: max-content; }
@@ -60,3 +61,16 @@
   .presentation-control-row button { min-width: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .presentation-toolbar { transition: none; } }
+
+.presentation-navigation { padding: 0 3px; border-radius: var(--button-radius); background: #24342f; }
+.presentation-control-row > button:has(> span) {
+  padding-inline: 14px;
+  background: var(--studio-mint);
+  color: var(--studio-dark);
+}
+.presentation-control-row > button:has(> span):hover:not(:disabled) { background: var(--studio-cream); }
+@media (prefers-reduced-motion: no-preference) {
+  .presentation-toolbar { transition: opacity 170ms, visibility 170ms, translate 200ms var(--studio-ease); }
+  .presentation-toolbar.is-hidden { translate: 0 8px; }
+  .presentation-control-row button { transition: background-color 140ms; }
+}

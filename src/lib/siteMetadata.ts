@@ -7,7 +7,7 @@ export const siteMarkSize = 192;
 export const publicPagePaths = ["/", "/pricing"] as const;
 
 export const homeDescription =
-  "Prezntly is a voice-controlled presentation app for PDF and PowerPoint. Your slides follow what you say, and you can change slides by voice or manually.";
+  "Prezntly is a voice-controlled presentation app for documents and slide decks. Your slides follow what you say, and you can change slides by voice or manually.";
 
 export function publicPageMetadata(
   path: (typeof publicPagePaths)[number],

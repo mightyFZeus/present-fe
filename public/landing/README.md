@@ -10,3 +10,11 @@ The local JPEG preserves the downloaded image bytes and colors. CSS crops it for
 wide and mobile layouts. It illustrates a presentation setting; the photograph
 is not a product screenshot, customer story or claim that the people use Prezntly.
 The original source is also credited in the landing footer.
+
+The illustrative lighting deck uses these photos under the same Unsplash license.
+The site hosts the JPEGs locally and crops them with CSS.
+
+- [David Schultz, The Getty](https://unsplash.com/photos/nNJrCa4REjY) (`facade.jpg`)
+- [Sarthak Sachdeva, Berlin](https://unsplash.com/photos/pLM1bnJtmMU) (`daylight.jpg`)
+- [Steffen Lemmerzahl, Villa Pliniana](https://unsplash.com/photos/DNqeq0Q2UdA) (`arches.jpg`)
+- [Tim Altmann, Berlin](https://unsplash.com/photos/j_0sdzzIlN0) (`shade.jpg`)

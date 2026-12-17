@@ -1,32 +1,53 @@
 .shared-workspace-switcher {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin: 0 0 1.6rem;
+  gap: 4px;
+  margin: 0;
 }
 
 .shared-workspace-switcher a {
-  border: 1px solid currentColor;
-  border-radius: 99px;
+  border: 1px solid transparent;
+  overflow-wrap: anywhere;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: var(--button-radius);
   color: inherit;
   padding: 0.45rem 0.85rem;
   text-decoration: none;
 }
 
 .shared-workspace-switcher a[aria-current="page"] {
-  background: #174e4a;
-  border-color: #174e4a;
-  color: #fff;
+  background: var(--studio-mint);
+  color: var(--studio-dark);
+  font-weight: 600;
 }
 
 .shared-workspace-panel {
-  border: 1px solid #819b9166;
-  border-radius: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
   margin: 2rem 0 0;
   padding: clamp(1rem, 3vw, 1.7rem);
 }
 
-.shared-workspace-panel h2 { margin: 0; }
+.shared-workspace-switcher a:not([aria-current]):hover { background: #30423b; }
+.shared-workspace-panel h2 { margin: 0; font: 400 clamp(32px, 4vw, 46px)/1.1 var(--font-display); scroll-margin-top: 32px; }
+.shared-workspace-panel > .shared-invite-form {
+  padding: clamp(14px, 2vw, 24px);
+  background: var(--surface-muted);
+  border-radius: 14px;
+  margin-top: 22px;
+}
+.shared-workspace-panel > .shared-invite-form > label:first-child { flex: 1 0 min(260px, 100%); }
+.shared-workspace-panel > .shared-invite-form > .button { background: var(--accent); color: white; }
+.shared-workspace-panel > .shared-invite-form > .button:hover:not(:disabled) { background: var(--accent-hover); }
+.shared-invite-form :is(label, input, select), .workspace-member-actions { min-width: 0; max-width: 100%; }
+.shared-invite-form input:not([type="checkbox"]) { background: var(--surface); border-color: var(--line); width: 100%; }
+.shared-workspace-panel .workspace-role-description { color: var(--muted); margin: 0; }
+.shared-member-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.shared-member-list small { color: var(--muted); font-size: 13px; }
+.shared-member-list .text-button { min-height: 44px; color: var(--danger); }
 .shared-workspace-panel p { margin-block: 0.6rem 1rem; }
 
 .shared-invite-form {
@@ -61,11 +82,11 @@
 
 .shared-member-list li {
   align-items: center;
-  border-top: 1px solid #819b9166;
+  border-top: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.65rem 0;
+  padding: 18px 0;
 }
 
 .shared-member-list small { display: block; }
@@ -75,10 +96,22 @@
   display: grid;
   gap: 0.45rem;
   margin: 0 0 1rem;
-  padding: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
+.shared-deck-members legend { padding-inline: 6px; font-weight: 600; }
+.shared-deck-members input { width: 18px; height: 18px; accent-color: var(--accent); }
+.shared-deck-members a { color: var(--accent); text-decoration: underline; }
+.saved-presentation form:has(.shared-deck-members) { padding: 0 16px 6px; }
+.saved-presentation form:has(.shared-deck-members) [role="status"] { padding-bottom: 12px; }
 .shared-deck-members label {
+  min-height: 40px;
+  cursor: pointer;
   align-items: center;
   display: flex;
   gap: 0.5rem;
@@ -162,7 +195,22 @@
 }
 
 @media (max-width: 640px) {
-  .shared-member-list li {
-    flex-wrap: wrap;
-  }
+  .shared-member-list li { flex-wrap: wrap; }
+  .shared-invite-form input, .shared-invite-form select { font-size: 16px; }
+  .shared-workspace-panel > .shared-invite-form > label:not(.workspace-billing-permission) { flex-basis: 100%; }
+  .shared-workspace-panel > .shared-invite-form > button { width: 100%; }
+}
+
+.shared-member-list li > div:first-child { flex: 1; }
+.shared-member-list .text-button { padding-inline: 12px; border-radius: var(--button-radius); }
+.shared-member-list .text-button:hover:not(:disabled) { background: var(--danger-tint); }
+.shared-invite-form :is(input,select):not([type="checkbox"]) { min-height: 46px; border-radius: 12px; }
+.shared-workspace-panel .workspace-plan-name { color: var(--accent); font-weight: 600; }
+@media (max-width: 640px) {
+  .workspace-member-actions, .shared-invite-form, .shared-workspace-panel > .button { width: 100%; }
+  .workspace-member-actions .shared-invite-form > * { flex: 1 0 auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shared-workspace-switcher a { transition: background-color 180ms; }
+  .shared-deck-members, .shared-member-list li { animation: studio-in 300ms var(--studio-ease); }
 }

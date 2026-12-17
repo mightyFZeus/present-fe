@@ -1,34 +1,58 @@
+"use client";
+
 import Link from "next/link";
-import { ArrowRight, ArrowDown } from "lucide-react";
-import { LandingStage } from "./LandingStage";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Files, Mic, Play } from "lucide-react";
+import { bindHeroFocus } from "./heroFocus";
+import { LandingStage, initialDemo, type Demo } from "./LandingStage";
 
 export function LandingHero() {
-  return <section className="landing-shell landing-hero" aria-labelledby="hero-title">
-    <div className="landing-hero-heading">
-      <p className="landing-intro"><span className="landing-intro-rule" />Present with your voice</p>
-      <h1 id="hero-title">Speak <em>naturally.</em><br />Your slides follow.</h1>
-      <div className="landing-cadence-sculpture" aria-hidden="true">
-        <span /><span /><span /><span />
-        <small>VOICE → FOCUS</small>
-      </div>
-    </div>
-    <div className="landing-hero-bottom">
-      <p className="landing-hero-description">
-        Prezntly matches your voice to the deck you already have.
-        Stay with your audience.
-      </p>
-      <div className="landing-hero-action-group">
-        <div className="landing-hero-actions">
-          <Link href="/login" className="landing-primary-link">
-            Start presenting <ArrowRight size={19} aria-hidden="true" />
-          </Link>
-          <a href="#features" className="landing-secondary-link">
-            Explore <ArrowDown size={16} aria-hidden="true" />
-          </a>
+  const [demo, setDemo] = useState<Demo>(initialDemo);
+  const stage = useRef<HTMLElement>(null);
+  const hero = useRef<HTMLElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const focus = useRef<ReturnType<typeof bindHeroFocus> | null>(null);
+
+  useEffect(() => {
+    if (!hero.current || !slot.current) return;
+    focus.current = bindHeroFocus(hero.current, slot.current);
+    return () => focus.current?.dispose();
+  }, []);
+
+  function showDemo() {
+    setDemo({ index: 0, status: "playing" });
+    stage.current?.focus({ preventScroll: true });
+    if (focus.current?.focus()) return;
+    stage.current?.scrollIntoView({ block: "nearest", behavior:
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+
+  return <section ref={hero} className="landing-hero" aria-labelledby="hero-title">
+    <div className="hero-pin">
+      <div className="landing-shell hero-layout">
+        <div className="landing-hero-copy">
+          <h1 id="hero-title">Speak <em>naturally.</em><br />Your slides <em>follow.</em></h1>
+          <p className="landing-hero-description">
+            Leave the clicker behind. Focus on your audience and explain the idea in your own words.
+            Prezntly listens for the topic and brings up the right slide.
+          </p>
+          <div className="landing-hero-actions">
+            <Link href="/login" className="landing-primary-link">
+              Start presenting <ArrowUpRight size={18} aria-hidden="true" />
+            </Link>
+            <button type="button" className="landing-secondary-link" onClick={showDemo} aria-controls="slide-demo">
+              See how it works <Play size={15} fill="currentColor" aria-hidden="true" />
+            </button>
+          </div>
         </div>
-        <p className="landing-hero-note">PDF or PowerPoint. Microphone on your terms.</p>
+        <div className="hero-stage-slot" ref={slot}>
+          <LandingStage demo={demo} onChange={setDemo} ref={stage} />
+        </div>
+        <div className="landing-hero-note">
+          <span><Mic size={16} />Mic on only when you choose</span>
+          <span><Files size={16} />PDF, PowerPoint and more</span>
+        </div>
       </div>
     </div>
-    <LandingStage />
   </section>;
 }

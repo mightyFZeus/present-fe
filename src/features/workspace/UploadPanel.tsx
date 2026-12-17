@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { FileUp, LoaderCircle, X } from "lucide-react";
+import { acceptedDocuments, documentTypes } from "@/features/presentations/documentFormats";
 import { useAppSelector, useAppStore } from "@/store/hooks";
 import type { WorkspaceController } from "./WorkspaceController";
 import type { WorkspaceMember } from "./workspacesApi";
@@ -61,13 +62,15 @@ export function UploadPanel({ controller, library = false, onUploaded, members }
     </fieldset>}
     <div className={`upload-drop ${disabled ? "disabled" : ""}`} onDragOver={(event) => event.preventDefault()} onDrop={drop}>
       <FileUp size={25} strokeWidth={1.5} aria-hidden="true" />
-      <p>Choose your deck to prepare its slides.</p>
-      <input ref={input} id="presentation-file-input" className="presentation-file-input" type="file" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation" aria-label="Presentation file" disabled={disabled} tabIndex={-1} onChange={(event) => {
+      <p>Choose a document or slide deck.</p>
+      <input ref={input} id="presentation-file-input" className="presentation-file-input" type="file" accept={acceptedDocuments} aria-describedby="presentation-file-hint" aria-label="Presentation file" disabled={disabled} tabIndex={-1} onChange={(event) => {
         const file = event.currentTarget.files?.[0]; event.currentTarget.value = "";
         if (file) void uploadFile(file);
       }} />
       <button type="button" className="button secondary" disabled={disabled} onClick={() => input.current?.click()}>{upload.status === "uploading" ? <><LoaderCircle size={16} className="spin" aria-hidden="true" /> Uploading…</> : selected ? "Choose another file" : "Choose a file"}</button>
-      <span className="file-hint">PDF or PPTX · 20 MiB maximum</span>
+      <span className="file-hint" id="presentation-file-hint">
+        Up to 30 MB and 50 pages or slides<br />{documentTypes}
+      </span>
       {auth && upload.status !== "uploading" && <span className="drop-hint">or drag and drop a file</span>}
     </div>
     {upload.status === "uploading" && <button className="text-button cancel-upload" onClick={() => controller.cancelUpload()}><X size={14} aria-hidden="true" /> Cancel upload</button>}

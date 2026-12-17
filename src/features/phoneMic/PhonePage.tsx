@@ -1,6 +1,8 @@
 "use client";
 
-import { Mic, MicOff, Smartphone } from "lucide-react";
+import { Mic, MicOff } from "lucide-react";
+import { MicrophoneNotice } from "@/features/audio/MicrophoneNotice";
+import { BrandMark } from "@/components/BrandMark";
 import { useEffect, useRef, useState } from "react";
 import { PhoneInput, type PhoneState } from "./PhoneInput";
 
@@ -23,7 +25,7 @@ export function PhonePage() {
   const live = state.status === "streaming";
   return <main className="phone-page">
     <div className="phone-card">
-      <div className="phone-brand"><Smartphone aria-hidden="true" size={20} /> Prezntly</div>
+      <div className="phone-brand"><BrandMark /> Prezntly</div>
       <h1>Phone microphone</h1>
       {state.status === "idle" ? <form onSubmit={(event) => {
         event.preventDefault();
@@ -70,5 +72,9 @@ export function PhonePage() {
           : "Place the phone near you or connect a headset with a microphone."}
       </p>
     </div>
+    {state.issue && <MicrophoneNotice issue={state.issue}
+      dismiss={() => input.dismissNotice()}
+      retry={() => void input.enable()}
+    />}
   </main>;
 }

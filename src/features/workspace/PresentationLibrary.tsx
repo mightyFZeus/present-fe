@@ -45,14 +45,18 @@ export function PresentationLibrary({ scope = "" }: { scope?: string } = {}) {
     <a className="skip-link" href="#saved-presentations-title">Skip to presentations</a>
     <WorkspaceHeader scope={activeScope} hidePlan={!showPersonal} />
     <main className="library-main">
-      <WorkspaceSwitcher scope={activeScope} workspaces={options} showPersonal={showPersonal} />
-      {personal && owned && owned.seatLimit > 0 &&
-        <p><a className="button secondary" href={workspaceHref(owned.id)}>Upload and assign a deck</a></p>}
-      {selected && selected.role !== "owner" && <p aria-live="polite">
-        {credits.isFetching ? "Loading workspace credits…" :
-          balance == null ? "Workspace credit balance is unavailable." :
-          <>Workspace credits remaining <strong>{formatCredits(balance)}</strong></>}
-      </p>}
+      <div className="library-switch-row">
+        <WorkspaceSwitcher scope={activeScope} workspaces={options} showPersonal={showPersonal} />
+        {personal && owned && owned.seatLimit > 0 &&
+          <a className="button secondary" href={workspaceHref(owned.id)}>Upload and assign a deck</a>}
+        {selected && selected.role !== "owner" && <p aria-live="polite">
+          {credits.isFetching ? "Loading workspace credits…" :
+            balance == null ? "Workspace credit balance is unavailable." :
+            <>Workspace credits remaining <strong>{formatCredits(balance)}</strong></>}
+        </p>}
+        {selected && team && team.id === activeScope &&
+          <a className="button secondary" href="#workspace-members-title">Workspace members</a>}
+      </div>
       {(personal || selected) && <SavedPresentations
         controller={controller}
         scope={activeScope}

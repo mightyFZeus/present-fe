@@ -1,7 +1,9 @@
+import type { DocumentFormat } from "./documentFormats";
+
 export interface Presentation {
   id: string;
   filename: string;
-  format: "pdf" | "pptx";
+  format: DocumentFormat;
   status: "queued" | "processing" | "ready" | "failed";
   outline: string;
   slideCount: number;

@@ -1,22 +1,152 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import {
+  CommandArt, ControlsArt, FollowArt, MicrophoneArt, PreviewArt, TranscriptArt, UploadArt,
+} from "./WalkthroughArt";
+
+const steps = [
+  {
+    title: "Upload your presentation",
+    detail: "Choose a file of up to 30 MB and 50 pages from your device.",
+    art: <UploadArt />,
+  },
+  {
+    title: "Preview your slides",
+    detail: "Prezntly reads each page. When the deck is ready, open it to review the slides and your cues.",
+    art: <PreviewArt />,
+  },
+  {
+    title: "Choose your microphone",
+    detail: "Use your computer’s mic or choose “Use phone as microphone”. Scan the QR code, confirm the matching number and enable the phone mic.",
+    art: <MicrophoneArt />,
+  },
+  {
+    title: "Start following",
+    detail: "Select “Start following” and allow mic access if asked. Talk about the shoreline in your own words. Prezntly brings up the matching slide.",
+    art: <FollowArt />,
+  },
+  {
+    title: "Use voice commands",
+    detail: "Say “Go to slide two” or “Go to the slide about high tide.” Both take you to the same slide in this deck.",
+    art: <CommandArt />,
+  },
+  {
+    title: "Pause for questions",
+    detail: "Select “Hold” to turn off your mic. You can still change slides with the arrow keys. Choose “Resume following” when you’re ready.",
+    art: <ControlsArt />,
+  },
+  {
+    title: "Review your transcript",
+    detail: "After you stop following, open Session transcripts in your own workspace. Read the transcript there or download it as a text file.",
+    art: <TranscriptArt />,
+  },
+];
+
 export function HowItWorks() {
+  const track = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [selected, select] = useState<number | null>(null);
+
+  useEffect(() => {
+    const container = track.current!;
+    const panel = panelRef.current!;
+    const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+    let previous = -1;
+    let top = 0;
+    let stride = 0;
+    let frame = 0;
+
+    function updateStep() {
+      frame = 0;
+      const distance = top - container.getBoundingClientRect().top;
+      const step = Math.max(0, Math.min(steps.length - 1, Math.round(distance / stride)));
+      if (step === previous) return;
+      // After an arrow click, scrolling forward must never take the reader back.
+      const forward = step > previous;
+      previous = step;
+      select((current) => {
+        if (current === null) return step;
+        return forward ? Math.max(current, step) : Math.min(current, step);
+      });
+    }
+
+    function followScroll() {
+      if (!frame) frame = window.requestAnimationFrame(updateStep);
+    }
+
+    function stopFollowing() {
+      window.removeEventListener("scroll", followScroll);
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+    }
+
+    function layout() {
+      stopFollowing();
+      top = Math.min(160, (window.innerHeight - panel.offsetHeight) / 2);
+      if (!motion.matches || top < 24) {
+        container.style.removeProperty("--how-top");
+        container.style.removeProperty("--how-travel");
+        select((current) => current ?? 0);
+        previous = -1;
+        return;
+      }
+      // Pin only between step centers. The approach and exit give the outer steps reading time.
+      stride = Math.min(window.innerHeight * 0.6, 495);
+      container.style.setProperty("--how-travel", stride * (steps.length - 1) + "px");
+      container.style.setProperty("--how-top", top + "px");
+      updateStep();
+      window.addEventListener("scroll", followScroll, { passive: true });
+    }
+
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(layout);
+    resize?.observe(panel);
+    layout();
+    window.addEventListener("resize", layout);
+    motion.addEventListener("change", layout);
+    return () => {
+      resize?.disconnect();
+      window.removeEventListener("resize", layout);
+      stopFollowing();
+      motion.removeEventListener("change", layout);
+    };
+  }, []);
+
+  const active = selected ?? 0;
   return <section id="how-it-works" className="landing-shell landing-how-section" aria-labelledby="how-title">
     <div className="landing-how-heading">
-      <h2 id="how-title">Bring the deck<br />you already have.</h2>
-      <p>Keep your slides. Prezntly prepares the context around them, so you can get on with presenting.</p>
+      <h2 id="how-title">From file to <em>first slide.</em></h2>
+      <p>Follow a sample deck from upload to transcript. Your mic stays off in this demo.</p>
     </div>
-    <ol className="landing-steps">
-      <li>
-        <span className="landing-step-number">01</span>
-        <div><h3>Upload your presentation.</h3><p>Bring a PDF or PowerPoint (.pptx) deck. The slide order and original visuals remain the starting point.</p></div>
-      </li>
-      <li>
-        <span className="landing-step-number">02</span>
-        <div><h3>Let Prezntly prepare it.</h3><p>Prezntly reads the slides and prepares their context. Wait for Ready, then look through the deck before you begin.</p></div>
-      </li>
-      <li>
-        <span className="landing-step-number">03</span>
-        <div><h3>Start Following.</h3><p>Choose Start following and allow microphone access. Speak in your own words, or use a direct voice command when you want a particular slide.</p></div>
-      </li>
-    </ol>
+    <div className="how-track" ref={track}>
+      <div className="how-panel" ref={panelRef}>
+        <ol className="landing-steps" id="how-steps" aria-live="polite" aria-atomic="true">
+          {steps.map(({ title, detail, art }, index) => (
+            <li key={title} data-active={active === index} aria-hidden={selected !== null && active !== index}>
+              <div className="how-art" aria-hidden="true">{art}</div>
+              <div className="how-step">
+                <span>0{index + 1}</span>
+                <h3>{title}</h3>
+                <p>{detail}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="how-controls" role="group" aria-label="Walkthrough steps">
+          <button type="button" aria-label="Previous step" aria-controls="how-steps"
+            aria-disabled={active === 0} onClick={() => select(Math.max(0, active - 1))}>
+            <ArrowLeft size={20} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Next step" aria-controls="how-steps"
+            aria-disabled={active === steps.length - 1} onClick={() => select(Math.min(steps.length - 1, active + 1))}>
+            <ArrowRight size={20} aria-hidden="true" />
+          </button>
+          <div className="how-progress-steps" aria-hidden="true">
+            {steps.map(({ title }, index) => <i key={title} data-current={index === active} />)}
+          </div>
+        </div>
+      </div>
+    </div>
   </section>;
 }

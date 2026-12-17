@@ -69,9 +69,9 @@ buttons change a labelled fictional example; they never start a microphone,
 transcription or inference call. Login/workspace retain their system typography.
 
 The workspace lists saved presentations, supports rename and confirmed single or
-multi-select deletion, and reopens prepared decks without another upload. PDF and
-PowerPoint (.pptx) uploads retain original visuals; the backend owns the 20 MiB
-multipart and slide-capacity limits. Preparation polls until ready/failed. Saved
+multi-select deletion, and reopens prepared decks without another upload. Uploads
+support PDF, PPTX, PPT, ODP, DOCX, DOC, ODT, RTF, TXT and MD. The limits are
+30 MB per file and 50 rendered pages or slides. Preparation polls until ready/failed. Saved
 metadata, source files and processing remain backend responsibilities.
 
 The API layer covers health, Google sign-in/session/logout, saved presentations,

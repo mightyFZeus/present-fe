@@ -80,10 +80,15 @@ test("card checkboxes are native, named and outside each navigation link", async
 test("select all includes loaded eligible cards only and later pages stay unselected", (t) => {
   const f = fixture(t), ui = interaction(t, f); ui.render(); ui.render(); ui.all().props.onChange({ currentTarget: { checked: true } }); ui.render();
   assert.deepEqual(ui.cards().filter((card) => card.props.selected).map((card) => card.props.presentation.id), [A, B]);
-  const checkbox = {}; ui.all().props.ref.current = checkbox;
+  const checkbox = { focus: t.mock.fn() };
+  ui.all().props.ref.current = checkbox;
   ui.data([page(), page([C])]); ui.render(); assert.equal(ui.cards()[2].props.selected, false); assert.equal(ui.all().props.checked, false);
   assert.equal(checkbox.indeterminate, true); ui.choose(B, false);
-  ui.button("Clear selection").props.onClick(); ui.render(); assert.match(ui.text(), /0 selected/); assert.equal(f.deletes().length, 0);
+  ui.button("Clear selection").props.onClick();
+  ui.render();
+  assert.equal(checkbox.focus.mock.callCount(), 1);
+  assert.match(ui.text(), /0 selected/);
+  assert.equal(f.deletes().length, 0);
 });
 
 test("settled successful list replacement prunes selection without reselecting rows later", (t) => {
@@ -168,5 +173,23 @@ test("pre-opened rename and delete forms remain guarded throughout bulk confirma
   assert.equal(ui.button("Delete presentation").props.disabled, true);
   assert.equal(ui.button("Keep presentation").props.disabled, true);
   ui.button("Delete presentation").props.onClick(); await pause();
+  assert.equal(f.deletes().length, 0);
+});
+
+test("switching library layout preserves the selected presentations", (t) => {
+  const f = fixture(t);
+  const ui = interaction(t, f);
+  ui.render();
+  ui.render();
+  ui.choose(A);
+  for (const layout of ["list", "grid"]) {
+    const tree = ui.render();
+    const [toggle] = nodes(tree, (node) => node.props?.["aria-label"] ===
+      (layout === "list" ? "List view" : "Grid view"));
+    toggle.props.onClick();
+    const next = ui.render();
+    assert.ok(nodes(next, (node) => node.props?.["data-layout"] === layout).length);
+    assert.deepEqual(ui.cards().filter((card) => card.props.selected).map((card) => card.props.presentation.id), [A]);
+  }
   assert.equal(f.deletes().length, 0);
 });

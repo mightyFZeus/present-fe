@@ -69,11 +69,12 @@ response token is consumed into memory-only auth state and omitted from the
 fulfilled result/cache. Expiry is the earlier of `expiresIn` and the JWT `exp`
 time. Browser decoding only bounds time; it does not verify the JWT signature.
 
-Upload sends exactly one FormData field named `document`, with the browser setting
-multipart Content-Type/boundary. PDF/PPTX, 255-byte filename and 20 MiB file checks
-run locally. The backend owns the stricter 20 MiB *entire multipart body* limit and
-the backend enforces slide/page capacity; a file near the limit can still receive 413 from the
-backend. Upload returns the backend queued presentation rather than waiting for
+Upload sends one multipart field named `document`. Shared workspace managers can
+also send `memberIds`. The browser sets the multipart boundary. Both sides enforce
+the 30,000,000-byte file limit and 255-byte filename limit. The supported formats
+are PDF, PPTX, PPT, ODP, DOCX, DOC, ODT, RTF, TXT and MD. The server allows
+64 KiB of additional form data and enforces the 50-page limit during validation
+or rendering. The API returns a queued presentation before it completes
 preparation. Poll `useGetPresentationQuery(id, {pollingInterval: 1500})` as needed;
 stop polling when ready/failed. The workspace performs this polling and fetches
 ordered slides only when ready.

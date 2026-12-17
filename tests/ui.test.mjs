@@ -14,7 +14,7 @@ const { logout } = load("../src/features/auth/authThunks.ts");
 const { sessionEstablished } = load("../src/features/auth/authSlice.ts");
 const { releaseAsset } = load("../src/features/presentations/presentationThunks.ts");
 const { liveConnecting, liveEventReceived } = load("../src/features/live/liveSlice.ts");
-const { deckSelected, snapshotChanged, micChanged } = load("../src/features/workspace/workspaceSlice.ts");
+const { deckSelected, snapshotChanged, micChanged, micNoticeDismissed } = load("../src/features/workspace/workspaceSlice.ts");
 const { initialSnapshot, manualSlide, proposalSnapshot } = load("../src/features/workspace/navigationHelpers.ts");
 const { StateBridge } = load("../src/features/workspace/StateBridge.ts");
 const { SlideAssets } = load("../src/features/workspace/SlideAssets.ts");
@@ -61,8 +61,9 @@ async function readyDeck(store, session) {
   store.dispatch(snapshotChanged({ snapshot: initialSnapshot(slides), source: "control", at: 0 }));
   await store.dispatch(presentationsApi.util.upsertQueryData("getPresentation", ID, deck));
 }
-function connectState(store, snapshot) {
+function connectState(store, snapshot, expiresAt) {
   const { ticket: _ticket, ...metadata } = wireSession(); void _ticket;
+  if (expiresAt) metadata.expiresAt = expiresAt;
   store.dispatch(liveConnecting({ session: metadata, presentationId: ID }));
   store.dispatch(liveEventReceived({ event: event("ready", { version: snapshot.version, held: snapshot.held, acceptsAudio: !snapshot.held }), at: Date.now() }));
 }
@@ -186,11 +187,76 @@ test("state bridge coalesces rapid navigation, fences cooldown/manual precedence
   assert.equal(store.getState().workspace.snapshot.displayedSlideId, slides[0].id); // Published seq may trail transcript seq.
   sendEvent(store, "ready", { version: 5, generation: 4 });
   sendEvent(store, "proposal", { version: 5, generation: 4, transcriptSeq: 3, proposal: proposal(store.getState().workspace.snapshot, "return", slides[3].id) });
-  assert.equal(store.getState().workspace.snapshot.version, 5); // Auto cooldown drops, never replays.
+  assert.equal(store.getState().workspace.snapshot.version, 5); // The change below cancels this pending move.
   store.resources.setLive({ close() {}, sendPcm() {}, updateSnapshot() { throw new Error("Closing"); } });
   assert.doesNotThrow(() => store.dispatch(snapshotChanged({ snapshot: { ...store.getState().workspace.snapshot, held: true, version: 6 }, source: "manual", at: Date.now() })));
   assert.equal(store.getState().workspace.mic.status, "error"); assert.equal(store.resources.live, undefined);
 });
+function cooldownFixture(t, source = "auto", expiresAt) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  const { store } = fixture(t);
+  authenticate(store);
+  store.dispatch(deckSelected({ id: ID, filename: deck.filename }));
+  const snapshot = { ...initialSnapshot(slides), held: false };
+  store.dispatch(snapshotChanged({ snapshot, source, at: Date.now() }));
+  connectState(store, snapshot, expiresAt);
+  store.dispatch(micChanged({ status: "listening" }));
+  const sent = [];
+  store.resources.setLive({ close() {}, sendPcm() {}, updateSnapshot(value) { sent.push(value); } });
+  const bridge = new StateBridge(store);
+  bridge.setSlides(slides);
+  bridge.attach();
+  t.after(() => bridge.detach());
+  const propose = (seq, index) => sendEvent(store, "proposal", {
+    transcriptSeq: seq, proposal: proposal(snapshot, index ? "advance" : "stay", slides[index].id),
+  });
+  propose(1, 1);
+  return { store, snapshot, bridge, sent, propose };
+}
+
+for (const source of ["auto", "manual"]) {
+  test("the latest valid proposal follows the " + source + " cooldown once", (t) => {
+    const { store, sent, propose } = cooldownFixture(t, source);
+    t.mock.timers.tick(800);
+    propose(2, 2);
+    sendEvent(store, "transcript", { transcriptSeq: 3, text: "more speech", isFinal: true });
+    t.mock.timers.tick(699);
+    assert.equal(sent.length, 0);
+    t.mock.timers.tick(1);
+    assert.deepEqual(sent.map((s) => s.displayedSlideId), [slides[2].id]);
+    assert.equal(store.getState().workspace.snapshot.version, 2);
+    t.mock.timers.tick(2000);
+    assert.equal(sent.length, 1);
+  });
+}
+
+test("a delayed slide cannot outlive the live session", (t) => {
+  const { sent } = cooldownFixture(t, "auto", new Date(Date.now() + 1000).toISOString());
+  t.mock.timers.tick(1500);
+  assert.equal(sent.length, 0);
+});
+
+for (const [reason, cancel] of Object.entries({
+  stay: ({ propose }) => propose(2, 0),
+  manual: ({ store, snapshot }) => store.dispatch(snapshotChanged({
+    snapshot: manualSlide(snapshot, slides[3].id, slides), source: "manual", at: Date.now(),
+  })),
+  hold: ({ store }) => sendEvent(store, "stateAck", { held: true, acceptsAudio: false }),
+  generation: ({ store }) => sendEvent(store, "ready", { generation: 2 }),
+  error: ({ store }) => sendEvent(store, "error", { message: "Matching unavailable" }),
+  stop: ({ store }) => sendEvent(store, "ended", { acceptsAudio: false }),
+  detach: ({ bridge }) => bridge.detach(),
+  overdue: ({ t }) => t.mock.timers.setTime(Date.now() + 5000),
+})) {
+  test("a delayed slide cannot override " + reason, (t) => {
+    const f = cooldownFixture(t);
+    cancel({ ...f, t });
+    t.mock.timers.tick(2000);
+    assert.equal(f.store.getState().workspace.snapshot.displayedSlideId, slides[reason === "manual" ? 3 : 0].id);
+    assert.equal(f.sent.length, reason === "manual" ? 1 : 0);
+  });
+}
+
 test("central slide owner bounds concurrency, cancels stale assets and protects replacement URLs", async (t) => {
   const pending = []; const { store } = fixture(t, () => { const d = deferred(); pending.push(d); return d.promise; }); await readyDeck(store);
   const owner = new SlideAssets(store); owner.attach(); t.after(() => owner.detach());
@@ -403,12 +469,51 @@ test("Stop/logout/absolute expiry while permission is pending stop late tracks w
     t.mock.restoreAll();
   }
 });
+test("a muted or disconnected mic shows the right notice before opening a live session", async (t) => {
+  const f = fixture(t, () => ({ data: wireSession() }));
+  await readyDeck(f.store);
+  let current;
+  const c = capture(t, f, async () => current);
+  for (const [initial, expected] of [
+    [{ muted: true }, "muted"], [{ enabled: false }, "muted"], [{ readyState: "ended" }, "unavailable"],
+  ]) {
+    current = stream();
+    Object.assign(current.track, initial);
+    await c.controller.start();
+    assert.equal(f.store.getState().workspace.mic.issue, expected);
+    assert.equal(current.track.stopped, 1);
+    assert.equal(f.sockets.length, 0);
+    f.store.dispatch(micNoticeDismissed());
+    assert.equal(f.store.getState().workspace.mic.issue, undefined);
+  }
+  assert.equal(f.calls.filter((call) => call.url !== "/v1/users/auth/logout").length, 0);
+});
+
+test("a live mute pauses capture and old mute events cannot reopen a dismissed notice", async (t) => {
+  const f = fixture(t, () => ({ data: wireSession() }));
+  await readyDeck(f.store);
+  const { track, getTracks } = stream();
+  const c = capture(t, f, async () => ({ getTracks }));
+  await finishReady(f, c.controller.start());
+  const mute = track.onmute;
+  mute();
+  assert.equal(f.store.getState().workspace.mic.status, "held");
+  assert.equal(f.store.getState().workspace.mic.issue, "muted");
+  assert.equal(track.stopped, 1);
+  assert.equal(track.onmute, null);
+  f.store.dispatch(micNoticeDismissed());
+  mute();
+  assert.equal(f.store.getState().workspace.mic.issue, undefined);
+});
+
 test("denied permission never opens provider and old worklet error cannot stop a later capture", async (t) => {
   const f = fixture(t, () => ({ data: wireSession() })); await readyDeck(f.store);
   let denied = true; const streams = [];
   const c = capture(t, f, () => { if (denied) return Promise.reject(new DOMException("Denied", "NotAllowedError")); const s = stream(); streams.push(s); return Promise.resolve(s); });
   await c.controller.start(); assert.equal(f.calls.filter((call) => call.url !== "/v1/users/auth/logout").length, 0); assert.equal(f.store.getState().workspace.mic.status, "error");
+  assert.equal(f.store.getState().workspace.mic.issue, "blocked");
   denied = false; const first = c.controller.start(); const firstSocket = await finishReady(f, first);
+  assert.equal(f.store.getState().workspace.mic.issue, undefined);
   const lateClose = firstSocket.onclose;
   const oldHandler = c.nodes[0].onprocessorerror; c.controller.stop(); assert.equal(c.nodes[0].onprocessorerror, null);
   firstSocket.serverClose(1000, "session stopped");

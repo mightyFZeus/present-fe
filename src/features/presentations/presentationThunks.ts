@@ -7,15 +7,16 @@ import { request } from "@/lib/api/request";
 import { invalidResponse, presentationPath, unwrapData, uuid } from "@/lib/api/responseHelpers";
 import { assetLoaded, assetRemoved } from "./assetsSlice";
 import { presentationsApi } from "./presentationsApi";
+import { documentError } from "./documentFormats";
 import type { AssetResource, Presentation } from "./presentationTypes";
 
 const uploadRequest = createAsyncThunk<
   Presentation, { uploadId: string; memberIds?: string[]; workspaceId: string }, ApiThunkConfig
 >("presentations/upload", async ({ uploadId, memberIds, workspaceId }, context) => {
   const file = context.extra.takeFile(uploadId);
-  if (!file || file.size > 20 * 1024 * 1024 ||
-      !/\.(pdf|pptx)$/i.test(file.name) || new TextEncoder().encode(file.name).length > 255) {
-    return context.rejectWithValue({ status: 400, message: "Choose a PDF or PPTX within the 20 MiB upload limit." });
+  const error = documentError(file);
+  if (!file || error) {
+    return context.rejectWithValue({ status: 400, message: error || "Choose a file to upload." });
   }
   const data = new FormData();
   data.append("document", file);

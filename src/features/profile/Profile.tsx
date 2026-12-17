@@ -41,8 +41,10 @@ export function Profile({ scope = "" }: { scope?: string } = {}) {
     <a className="skip-link" href="#profile-title">Skip to profile</a>
     <WorkspaceHeader presenter scope={activeScope} />
     <main className="profile-main" aria-labelledby="profile-title">
-      <h1 id="profile-title">Profile</h1>
-      {personal && <p><Link href="/billing">Manage billing</Link></p>}
+      <div className="profile-heading">
+        <h1 id="profile-title">Profile</h1>
+        {personal && <Link className="button secondary" href="/billing">Manage billing</Link>}
+      </div>
       {isError ? <div className="profile-unavailable">
         <p role="alert">We could not load your profile.</p>
         <button className="button secondary" onClick={() => void refetch()}>Try again</button>

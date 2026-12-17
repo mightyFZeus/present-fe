@@ -43,7 +43,7 @@ viewport layout and the existing contained portrait/landscape viewer.
 3. Run `npm run dev`, open `http://localhost:3000/login` and use Google's rendered
    sign-in button. A valid session opens `/workspace` automatically. Missing configuration, script failures and backend rejection
    have explicit states; failed sign-in gets a fresh callback owner for retry.
-4. Upload a PDF/PPTX from the library, or open an existing card. New uploads open
+4. Upload a document or slide deck from the library, or open an existing card. New uploads open
    their own queued/processing presenter page. Wait for Ready, then navigate or
    choose Start following.
    Upload may incur backend embedding/preparation calls. Start requests microphone
@@ -66,9 +66,11 @@ No agent has performed a real sign-in, uploaded a deck, or activated a microphon
 ## Uploads and protected slides
 
 The file input and drop target send one multipart `document` field. Local checks
-accept PDF/PPTX, at most 20 MiB file bytes and 255 UTF-8 filename bytes. The backend
-limits the **whole multipart body** to 20 MiB and enforces slide/page capacity; allow
-space for the multipart overhead. The upload request allows 110 seconds.
+accept PDF, PPTX, PPT, ODP, DOCX, DOC, ODT, RTF, TXT and MD files. The limit is
+30 MB per file and 255 UTF-8 bytes per filename. The backend allows 64 KiB for
+form data and accepts up to 50 pages or slides. The preview zoom button enlarges
+a page for reading. Presentation mode fits the entire page on screen.
+The upload request allows 110 seconds.
 Cancellation prevents late upload completion
 from selecting a deck. Queued/processing status polls every 1.5 seconds; ready or
 failed stops polling. Failed preparation displays the server's safe error.
@@ -98,7 +100,11 @@ session, epoch/generation and snapshot version, a newer published sequence,
 confidence at least 0.8, a valid current-deck target and 1.5 seconds since the last manual
 or automatic move. Published proposals may trail newer speech; equality with the
 latest transcript sequence is deliberately not required. Manual controls take
-precedence. Discarded/ambiguous/cooldown proposals are never delayed and replayed.
+precedence. During this pause the browser keeps only the newest valid move.
+At the deadline it rechecks the move against the current session and slide.
+A newer proposal, including a stay, replaces the pending move. Manual navigation,
+Hold, Stop, errors and session changes cancel it. The browser discards a timer
+that runs more than 500 ms late.
 The state bridge coalesces rapid controls to the latest snapshot while waiting
 for server acknowledgment/readiness. Audio is gated during that transition.
 
@@ -193,7 +199,7 @@ and retryable error states remain explicit. There is no reserved slide stage or
 presentation sidebar on this page.
 
 The empty library explains that no files have been uploaded and offers a real
-PDF/PowerPoint file picker and drag/drop target. The native input is clipped, so
+document file picker and drag/drop target. The native input is clipped, so
 only the product chooser is visible. In a populated library the Upload presentation
 action opens the upload panel. Accepted uploads navigate to their own presenter
 URL and show queued/processing status, then prepared slides. Failed, canceled,

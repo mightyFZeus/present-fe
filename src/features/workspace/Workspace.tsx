@@ -92,7 +92,6 @@ export function Workspace({ presentationId, scope = "" }: { presentationId?: str
       <Link href={workspaceHref(scope)} className="button secondary">Back to workspace</Link>
     </main> : opening ? <main className="presentation-opening" role="status">Opening your presentation…</main> :
       <main className="workspace-body"><aside className="deck-sidebar" aria-label="Presentation setup">
-        <div className="rail-heading"><span className="eyebrow">Current presentation</span><h2>Slides</h2></div>
         {selected && <div className="active-deck">
           <span className="eyebrow">Selected deck</span><strong title={selected.filename}>{selected.filename}</strong>
           <div className="deck-details">
