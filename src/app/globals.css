@@ -87,6 +87,8 @@ button, a, input, [tabindex] { -webkit-tap-highlight-color: transparent; }
 :root {
   --studio-dark: oklch(.213 .011 194);
   --studio-grain: url("/landing/grain.svg");
+  --studio-ink: #081112;
+  --studio-pale: #b6e4ca;
   --studio-mint: oklch(.80 .07 160);
   --studio-cream: oklch(.94 .012 95);
   --studio-paper: oklch(.986 .006 98);

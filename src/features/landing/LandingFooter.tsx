@@ -18,6 +18,5 @@ export function LandingFooter({ compact = false }: { compact?: boolean }) {
         <Link href="/login">Workspace</Link>
       </nav>
     </div>
-    {!compact && <div className="landing-shell landing-photo-credit">Presentation photography by <a href="https://unsplash.com/photos/speaker-presenting-to-a-large-audience-in-an-auditorium-qzO9a6oQ8AM">Marwen Larafa on Unsplash</a>.</div>}
   </footer>;
 }

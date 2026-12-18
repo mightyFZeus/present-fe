@@ -65,8 +65,9 @@ frontend/API pair such as `app.example.com` and `api.example.com` in production.
 
 The public page explains live voice following and supported number/topic commands.
 Its Manrope/Petrona fonts are self-hosted and scoped to the landing page. Native
-buttons change a labelled fictional example; they never start a microphone,
-transcription or inference call. Login/workspace retain their system typography.
+buttons work without a mic. The hero and Go off script share a five-minute guest demo.
+After permission, the browser streams audio through the Prezntly API to ElevenLabs.
+The API returns only demo events for the sample slides. See [the demo setup](docs/web-workspace.md).
 
 The workspace lists saved presentations, supports rename and confirmed single or
 multi-select deletion, and reopens prepared decks without another upload. Uploads

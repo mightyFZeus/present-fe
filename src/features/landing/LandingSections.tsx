@@ -47,29 +47,25 @@ const steps = [
 export function HowItWorks() {
   const track = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef<{ top: number; stride: number } | null>(null);
   const [selected, select] = useState<number | null>(null);
 
   useEffect(() => {
     const container = track.current!;
     const panel = panelRef.current!;
     const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
-    let previous = -1;
-    let top = 0;
-    let stride = 0;
     let frame = 0;
+    let lastStep = -1;
 
     function updateStep() {
       frame = 0;
+      if (!pinned.current) return;
+      const { top, stride } = pinned.current;
       const distance = top - container.getBoundingClientRect().top;
       const step = Math.max(0, Math.min(steps.length - 1, Math.round(distance / stride)));
-      if (step === previous) return;
-      // After an arrow click, scrolling forward must never take the reader back.
-      const forward = step > previous;
-      previous = step;
-      select((current) => {
-        if (current === null) return step;
-        return forward ? Math.max(current, step) : Math.min(current, step);
-      });
+      if (lastStep === step) return;
+      lastStep = step;
+      select(step);
     }
 
     function followScroll() {
@@ -84,20 +80,28 @@ export function HowItWorks() {
 
     function layout() {
       stopFollowing();
-      top = Math.min(160, (window.innerHeight - panel.offsetHeight) / 2);
+      const bottom = container.getBoundingClientRect().bottom;
+      const top = Math.min(160, (window.innerHeight - panel.offsetHeight) / 2);
       if (!motion.matches || top < 24) {
         container.style.removeProperty("--how-top");
         container.style.removeProperty("--how-travel");
         select((current) => current ?? 0);
-        previous = -1;
-        return;
+        pinned.current = null;
+        lastStep = -1;
+      } else {
+        // Pin between step centers, leaving time to read the first and last steps.
+        const stride = Math.min(window.innerHeight * 0.6, 495);
+        pinned.current = { top, stride };
+        container.style.setProperty("--how-travel", stride * (steps.length - 1) + "px");
+        container.style.setProperty("--how-top", top + "px");
+        window.addEventListener("scroll", followScroll, { passive: true });
       }
-      // Pin only between step centers. The approach and exit give the outer steps reading time.
-      stride = Math.min(window.innerHeight * 0.6, 495);
-      container.style.setProperty("--how-travel", stride * (steps.length - 1) + "px");
-      container.style.setProperty("--how-top", top + "px");
+      // Preserve deep links below the walkthrough when its scroll space changes.
+      if (bottom <= 0) {
+        const shift = container.getBoundingClientRect().bottom - bottom;
+        if (shift) window.scrollBy({ top: shift, behavior: "instant" });
+      }
       updateStep();
-      window.addEventListener("scroll", followScroll, { passive: true });
     }
 
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(layout);
@@ -114,6 +118,17 @@ export function HowItWorks() {
   }, []);
 
   const active = selected ?? 0;
+  function moveTo(index: number) {
+    if (index < 0 || index >= steps.length) return;
+    // Keep the next wheel or touch gesture on the same step as the arrows.
+    if (pinned.current && track.current) {
+      const { top, stride } = pinned.current;
+      const delta = track.current.getBoundingClientRect().top - top + index * stride;
+      window.scrollBy({ top: delta, behavior: "instant" });
+    }
+    select(index);
+  }
+
   return <section id="how-it-works" className="landing-shell landing-how-section" aria-labelledby="how-title">
     <div className="landing-how-heading">
       <h2 id="how-title">From file to <em>first slide.</em></h2>
@@ -124,10 +139,12 @@ export function HowItWorks() {
         <ol className="landing-steps" id="how-steps" aria-live="polite" aria-atomic="true">
           {steps.map(({ title, detail, art }, index) => (
             <li key={title} data-active={active === index} data-depth={index > active ? "next" : active - index}
+              aria-current={active === index ? "step" : undefined}
               aria-hidden={selected !== null && active !== index}>
               <div className="how-art" aria-hidden="true">{art}</div>
               <div className="how-step">
-                <span>0{index + 1}</span>
+                <span className="sr-only">Step {index + 1} of {steps.length}</span>
+                <span className="how-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
                 <h3>{title}</h3>
                 <p>{detail}</p>
               </div>
@@ -136,15 +153,15 @@ export function HowItWorks() {
         </ol>
         <div className="how-controls" role="group" aria-label="Walkthrough steps">
           <button type="button" aria-label="Previous step" aria-controls="how-steps"
-            aria-disabled={active === 0} onClick={() => select(Math.max(0, active - 1))}>
+            aria-disabled={active === 0} onClick={() => moveTo(active - 1)}>
             <ArrowLeft size={20} aria-hidden="true" />
           </button>
           <button type="button" aria-label="Next step" aria-controls="how-steps"
-            aria-disabled={active === steps.length - 1} onClick={() => select(Math.min(steps.length - 1, active + 1))}>
+            aria-disabled={active === steps.length - 1} onClick={() => moveTo(active + 1)}>
             <ArrowRight size={20} aria-hidden="true" />
           </button>
           <div className="how-progress-steps" aria-hidden="true">
-            {steps.map(({ title }, index) => <i key={title} data-current={index === active} />)}
+            {steps.map(({ title }, index) => <i key={title} data-current={index === active} data-reached={index <= active} />)}
           </div>
         </div>
       </div>

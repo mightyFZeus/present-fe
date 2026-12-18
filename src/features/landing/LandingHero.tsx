@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Files, Mic, Play } from "lucide-react";
+import { useDemoMicrophone } from "./DemoMicrophone";
 import { bindHeroFocus } from "./heroFocus";
-import { LandingStage, initialDemo, type Demo } from "./LandingStage";
+import { LandingStage, initialDemo, stageTopics, type Demo } from "./LandingStage";
 
 export function LandingHero() {
   const [demo, setDemo] = useState<Demo>(initialDemo);
@@ -19,12 +20,28 @@ export function LandingHero() {
     return () => focus.current?.dispose();
   }, []);
 
-  function showDemo() {
-    setDemo({ index: 0, status: "playing" });
-    stage.current?.focus({ preventScroll: true });
+  function focusStage() {
     if (focus.current?.focus()) return;
     stage.current?.scrollIntoView({ block: "nearest", behavior:
       window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+
+  const mic = useDemoMicrophone("hero", () => {
+    setDemo((current) => ({ ...current, status: "idle" }));
+    focusStage();
+  }, (target) => {
+    if (target === "hold") return;
+    setDemo((current) => ({
+      index: target === "next" ? (current.index + 1) % stageTopics.length : target - 1,
+      status: "idle",
+    }));
+  });
+
+  function showDemo() {
+    mic.stop();
+    setDemo({ index: 0, status: "playing" });
+    stage.current?.focus({ preventScroll: true });
+    focusStage();
   }
 
   return <section ref={hero} className="landing-hero" aria-labelledby="hero-title">
@@ -46,7 +63,7 @@ export function LandingHero() {
           </div>
         </div>
         <div className="hero-stage-slot" ref={slot}>
-          <LandingStage demo={demo} onChange={setDemo} ref={stage} />
+          <LandingStage mic={mic} demo={demo} onChange={setDemo} ref={stage} />
         </div>
         <div className="landing-hero-note">
           <span><Mic size={16} />Mic on only when you choose</span>

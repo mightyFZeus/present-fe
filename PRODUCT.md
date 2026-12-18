@@ -71,7 +71,11 @@ major feature space: less clicker/operator coordination, live voice following
 from deck context, supported numbered/topic commands, existing-deck preparation,
 Hold/Resume/Stop/manual override and focused presentation view. The hero uses a broad illustrative projector stage with native topic choices.
 The original credited photograph supports the human benefit section below it.
-The example is visibly fictional and never starts a microphone or inference session.
+The examples are visibly fictional. Try with mic lets a visitor read a cue in the
+hero or say a reply in Go off script. The demos share a five-minute guest session.
+The server sends audio to ElevenLabs and matches the sample topics. Prezntly pays
+for transcription. Visitors need no account or credits. Manual controls work
+without microphone access.
 
 Use “live voice following” without an unmeasured numerical latency claim. Command
 examples use supported cardinal forms such as “Go to slide three” and “Go to the

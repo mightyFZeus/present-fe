@@ -14,10 +14,17 @@ provider stays mounted across these routes. Leaving the workspace runs
 its existing capture/resource cleanup and never automatically resumes audio.
 
 The expanded public page uses a compact photo hero, mixed sans/italic typography,
-detailed feature sections and clearly labelled static examples. It explains live
+detailed feature sections and clearly labelled interactive examples. It explains live
 voice following and supported commands without promising a fixed response time.
-These marketing components add no auth state, microphone capture or API calls;
-login, cookie restoration, workspace guards and presentation controls are reused.
+Try with mic streams mono PCM at 16 kHz through the API to ElevenLabs.
+Set the public API origin as for the workspace and include the page origin in
+the backend’s `LIVE_ALLOWED_ORIGINS`. Use HTTPS or localhost. Both examples
+share a five-minute guest session in the tab. The WebSocket routes are
+`/v1/demo/hero/stream` and `/v1/demo/replies/stream`. The server sends only
+sample actions and status updates. It saves no recording or transcript.
+The demos use no workspace API or credits.
+Listening stops when the control leaves view, the tab is hidden, the visitor
+stops it, or 30 seconds pass without a speech result. It never resumes on its own.
 
 ## Workspace layout
 

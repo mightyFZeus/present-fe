@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 216" role="img" aria-label="Pip, the Prezntly mascot">
+  <g stroke="#081112" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="117" cy="114" rx="102" ry="92" fill="#081112"/>
+    <ellipse cx="108" cy="105" rx="102" ry="92" fill="#97CCAE"/>
+    <g fill="#FFFFFF" stroke-width="7">
+      <ellipse cx="72" cy="91" rx="29" ry="36"/>
+      <ellipse cx="135" cy="91" rx="29" ry="36"/>
+    </g>
+    <g stroke="none" fill="#081112">
+      <ellipse cx="64" cy="96" rx="13" ry="19"/>
+      <ellipse cx="127" cy="96" rx="13" ry="19"/>
+    </g>
+    <path d="M80 143Q102 166 124 143M215 124Q225 164 162 159" fill="none" stroke-width="8"/>
+    <rect x="197" y="80" width="28" height="55" rx="14" fill="#081112"/>
+    <rect x="144" y="150" width="32" height="19" rx="9.5" fill="#081112" stroke="none"/>
+  </g>
+</svg>

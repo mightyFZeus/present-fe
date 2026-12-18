@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+  <defs>
+    <radialGradient id="green" cx=".5" cy=".54" r=".61">
+      <stop stop-color="#2C765C"/>
+      <stop offset="1" stop-color="#1D5645"/>
+    </radialGradient>
+    <radialGradient id="halo">
+      <stop offset=".45" stop-color="#97CCAE" stop-opacity="0"/>
+      <stop offset=".64" stop-color="#97CCAE" stop-opacity=".065"/>
+      <stop offset=".75" stop-color="#97CCAE" stop-opacity=".23"/>
+      <stop offset=".85" stop-color="#97CCAE" stop-opacity=".085"/>
+      <stop offset="1" stop-color="#97CCAE" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="noise" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".63" numOctaves="3" seed="31" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 .59  0 0 0 0 .8  0 0 0 0 .68  .82 0 0 0 -.37"/>
+    </filter>
+    <pattern id="grain" patternUnits="userSpaceOnUse" width="180" height="180">
+      <rect width="180" height="180" filter="url(#noise)"/>
+    </pattern>
+  </defs>
+  <rect width="1080" height="1350" fill="url(#green)"/>
+  <circle cx="540" cy="877.5" r="412" fill="url(#halo)"/>
+  <rect width="1080" height="1350" fill="url(#grain)" opacity=".68"/>
+  <circle cx="540" cy="877.5" r="350" fill="url(#grain)" opacity=".2"/>
+</svg>

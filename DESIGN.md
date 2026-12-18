@@ -96,13 +96,11 @@ The proposition is a presentation that stays with the speaker’s thought, with
 visible human control. This is a dark, airy marketing surface; the protected
 workspace and login keep their existing design systems.
 
-Three directions were considered: Speaker’s stage, a programme rail, and a pale
-mint conversation. Speaker’s stage was selected externally by the coordinator.
-Its structural rule is an oversized left-aligned headline above a broad recessed
-projector stage, rather than a small photograph beside a conventional hero.
-The signature is a mint focus frame with a user-triggered handoff between three
-fictional campus topics. The permanent illustrative label distinguishes the
-example from real transcription or a product session.
+The hero pairs the headline with a working demo of five lighting slides.
+The same illustrations appear in the large slide and its thumbnail. The demo
+uses sample quotes by default. Try with mic focuses the stage and shows a cue
+for the next slide. Go off script accepts spoken replies as well as taps.
+Only start speech recognition on request and show the active mic and stop control.
 
 References: [Pewbeam](https://pewbeam.com/) for explaining speech-to-screen behavior
 and [Pitch](https://pitch.com/) for generous product-explanation space. Transpose
@@ -160,19 +158,23 @@ warning/error roles are reserved and do not create invented landing statuses.
 
 ### Composition, components and motion
 
-The hero presents one clear promise, supporting copy and a primary filled CTA,
-followed by a broad illustrative stage. Topic buttons are native, 44px-plus targets
-with `aria-pressed` and visible selected treatment. Visitors can explore energy,
-water and rollout in any order. One meaningful first state is server-rendered.
-There is no recording, timed autoplay, waveform, fake LIVE state or provider call.
-The fixed quote and slide heights keep topic changes stable.
+Keep the demo’s five buttons at least 44 px tall with visible selection and
+`aria-pressed`. Visitors can choose a topic or start playback. The first example
+renders on the server. Keep the seven walkthrough cards stacked with one
+caption visible at a time. Preserve native controls and reduced motion.
 
-A supporting credited auditorium photograph now accompanies the human benefit
-section below the hero. It remains the original asset and attribution. The image
-is no longer preloaded as the hero. Varied explanation rows, a paper command band,
-sequential 01–03 preparation steps, controls interlude, native FAQ and footer CTA
-carry the remaining story. No repeated feature-card template or decorative proof.
-All existing section anchors and login destinations remain available.
+### Prezntly artwork
+
+Use the Prezntly Brand skill for new visual assets. Use mint `#97CCAE`,
+cream `#EDEBE2`, ink `#081112` and pale mint `#B6E4CA`. Reuse the
+`--studio-*` tokens. Deep green `#286D56` and fresh teal `#3FA682` are
+illustration colors. Keep body text at 4.5:1 contrast or higher.
+
+Within artwork, use flat stickers, thick ink outlines, hard offset shadows,
+and the single grainy ring in `public/landing/backdrop.svg`. Use the headset
+mascot in `public/landing/pip.svg` sparingly. Keep text editable. Use Bricolage
+Grotesque 800/600 for graphics with the bundled Manrope as fallback. Keep
+page typography, functional status colors and user content separate.
 
 Motion tokens: fast 160ms, handoff 260ms; ease-out
 `cubic-bezier(0.23, 1, 0.32, 1)`. One gentle hero entrance and the topic/slide handoff
@@ -250,5 +252,5 @@ The presenter keeps a light control area and dark slide stage. Its wider rail
 separates deck details from thumbnails. The existing next-slide preview remains.
 The landing page adds a Cadence sculpture, staggered entrance motion, and section
 reveals. Content stays visible without JavaScript. Reduced motion skips reveals
-and cancels active reveal animations. No microphone starts from a public example.
+and cancels active reveal animations. Scrolling never starts the microphone.
 This section replaces the earlier restrictions on landing entrance choreography.
