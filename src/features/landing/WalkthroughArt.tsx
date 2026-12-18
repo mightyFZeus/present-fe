@@ -40,25 +40,24 @@ function Port() {
 }
 
 const covers = [
-  { format: "DOCX", color: lilac, Art: Tide, pose: "translate(112 107) rotate(-16 100 120)" },
-  { format: "PPTX", color: coral, Art: Port, pose: "translate(408 107) rotate(16 100 120)" },
-  { format: "PDF", color: cream, Art: Sea, pose: "translate(260 57)" },
+  { format: "DOCX", color: lilac, pose: "translate(204 52) scale(.84)" },
+  { format: "PPTX", color: coral, pose: "translate(189 95) scale(.92)" },
+  { format: "PDF", color: cream, pose: "translate(174 142)" },
 ];
 
 export function UploadArt() {
   return <svg viewBox="0 0 720 480">
     <rect x="47" y="35" width="626" height="410" rx="26" fill="none" stroke={mint}
       strokeOpacity=".35" strokeWidth="2" strokeDasharray="6 9" />
-    {covers.map(({ format, color, Art, pose }) => (
+    {covers.map(({ format, color, pose }) => (
       <g key={format} transform={pose}>
         <g className="how-file">
-          <rect width="200" height="246" rx="10" fill={color} stroke={ink} strokeWidth="3" />
-          <svg x="12" y="9" width="176" height="176" viewBox="0 0 200 200">
-            <Art />
-          </svg>
-          {format === "PDF" && <FileText x={14} y={201} size={28} stroke={ink} strokeWidth={1.8} />}
-          <text x={format === "DOCX" ? 16 : 184} y="226" textAnchor={format === "DOCX" ? "start" : "end"}
-            fontSize="26" fontWeight="800" fill={ink}>{format}</text>
+          <rect width="372" height="210" rx="12" fill={color} stroke={ink} strokeWidth="3" />
+          <FileText x={18} y={12} size={26} stroke={ink} strokeWidth={1.8} />
+          <text x="54" y="34" fontSize="24" fontWeight="800" fill={ink}>{format}</text>
+          {format === "PDF" && <svg x="16" y="48" width="340" height="146" viewBox="0 45 200 86">
+            <Sea />
+          </svg>}
         </g>
       </g>
     ))}
@@ -102,14 +101,8 @@ function TideSlide() {
 export function PreviewArt() {
   return <svg viewBox="0 0 720 480">
     <g className="how-deck">
-      <g transform="translate(-402 85) scale(.89)">
-        <rect width="528" height="297" rx="8" fill={cream} />
-        <svg x="240" y="14" width="269" height="269" viewBox="0 0 200 200"><Sea /></svg>
-      </g>
-      <g transform="translate(652 85) scale(.89)">
-        <rect width="528" height="297" rx="8" fill={coral} />
-        <svg x="14" y="14" width="269" height="269" viewBox="0 0 200 200"><Port /></svg>
-      </g>
+      <rect x="128" y="30" width="464" height="262" rx="8" fill={cream} />
+      <rect x="112" y="49" width="496" height="279" rx="8" fill={coral} />
       <g transform="translate(96 68)">
         <TideSlide />
       </g>

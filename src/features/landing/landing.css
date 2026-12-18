@@ -338,10 +338,28 @@
   background: var(--studio-mint);
   border-color: var(--studio-mint);
 }
-/* Stack the steps in one grid cell so the longest caption reserves the space. */
+/* Later cards cover earlier ones in document order. Reserve room for two exposed edges. */
 @media not (scripting: none) {
+  .how-panel { --card-edge: clamp(10px, 1.25vw, 18px); }
   .landing-steps > li { grid-area: 1 / 1; }
-  .landing-steps [data-active=false] :is(.how-art, .how-step) { visibility: hidden; }
+  .landing-steps [data-active=false] .how-step { visibility: hidden; }
+  .how-art {
+    margin-top: calc(2 * var(--card-edge));
+    transform-origin: center top;
+  }
+  .landing-steps [data-active=false] .how-art {
+    visibility: hidden;
+    transform: translateY(calc(-2 * var(--card-edge))) scale(.88);
+  }
+  .landing-steps [data-depth="1"] .how-art {
+    visibility: visible;
+    transform: translateY(calc(-1 * var(--card-edge))) scale(.94);
+    background-color: oklch(.38 .04 172);
+  }
+  .landing-steps [data-depth="2"] .how-art {
+    visibility: visible;
+    background-color: oklch(.30 .027 177);
+  }
   .how-step > span {
     background: var(--studio-mint);
     border-color: var(--studio-mint);
@@ -569,8 +587,14 @@
     [data-expand] .landing-stage-topics { margin-block: calc(2cqi + 1.4dvh * var(--focus)); }
     [data-expand] .demo-command { font-size: calc(.75rem + .1rem * var(--focus)); }
   }
-  .how-art { transition: opacity 220ms ease-out, visibility 220ms; }
-  .landing-steps [data-active=false] .how-art { opacity: 0; }
+  .how-art {
+    transition: transform 440ms var(--studio-ease), opacity 200ms ease-out,
+      background-color 320ms ease-out, visibility 440ms;
+  }
+  .landing-steps [data-depth="next"] .how-art {
+    transform: translateY(min(14%, 54px)) scale(.98);
+    opacity: 0;
+  }
   .landing-steps [data-active=false] .how-art * { animation: none; }
   @keyframes how-step-in {
     from { opacity: 0; transform: translateY(12px); }
@@ -580,14 +604,20 @@
   }
   .how-controls button { transition: color 160ms, background-color 160ms, border-color 160ms; }
   @keyframes how-arrive {
-    from { transform: translate(65px, 48px) rotate(8deg) scale(.96); opacity: 0; }
+    from { transform: translateY(48px) scale(.96); opacity: 0; }
   }
   @keyframes how-confirm { from { opacity: 0; transform: scale(.4); } }
   @keyframes how-pair { from { stroke-dashoffset: 45; opacity: .2; } }
-  @keyframes how-select-slide { from { transform: translateX(224px); } }
+  @keyframes how-select-slide {
+    from { transform: translateY(20px) scale(.94); opacity: 0; }
+  }
   .how-progress-steps i { transition: background-color 180ms; }
   .how-visible .how-link { animation: how-pair 580ms ease-out backwards; }
-  .how-visible .how-select { animation: how-select-slide 360ms 80ms var(--studio-ease) backwards; }
+  .how-visible .how-select {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: how-select-slide 360ms 80ms var(--studio-ease) backwards;
+  }
   .how-visible .how-target { animation: how-step-in 300ms 90ms var(--studio-ease) backwards; }
   .how-visible .how-muted {
     transform-box: fill-box;
@@ -598,7 +628,7 @@
   .how-visible .how-line + .how-line { animation-delay: 170ms; }
   @keyframes how-scan { from { transform: scaleX(0); } }
   @keyframes how-draw { from { stroke-dashoffset: 1; } }
-  @keyframes how-open { from { transform: translateX(28px) scale(.98); opacity: .35; } }
+  @keyframes how-open { from { transform: translateY(22px) scale(.98); opacity: .35; } }
   .how-visible .how-file, .how-visible .how-deck, .how-visible .how-check,
   .how-visible .how-progress, .how-visible .how-signal {
     transform-box: fill-box;

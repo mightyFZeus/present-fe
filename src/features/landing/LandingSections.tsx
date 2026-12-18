@@ -123,7 +123,8 @@ export function HowItWorks() {
       <div className="how-panel" ref={panelRef}>
         <ol className="landing-steps" id="how-steps" aria-live="polite" aria-atomic="true">
           {steps.map(({ title, detail, art }, index) => (
-            <li key={title} data-active={active === index} aria-hidden={selected !== null && active !== index}>
+            <li key={title} data-active={active === index} data-depth={index > active ? "next" : active - index}
+              aria-hidden={selected !== null && active !== index}>
               <div className="how-art" aria-hidden="true">{art}</div>
               <div className="how-step">
                 <span>0{index + 1}</span>

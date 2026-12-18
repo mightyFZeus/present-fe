@@ -176,7 +176,11 @@ test("How it works illustrates the full session without capturing input", () => 
   assert.doesNotMatch(html, /<input|<audio|<video/);
   assert.equal((html.match(/data-active="true"/g) ?? []).length, 1);
   const css = readFileSync(new URL("../src/features/landing/landing.css", import.meta.url), "utf8");
-  assert.match(css, /\[data-active=false\] :is\(\.how-art, \.how-step\) \{ visibility: hidden;/);
+  assert.match(cssBlock(css, "[data-active=false] .how-step").content, /visibility: hidden/);
+  assert.match(cssBlock(css, "[data-active=false] .how-art").content, /visibility: hidden/);
+  for (const depth of [1, 2]) {
+    assert.match(cssBlock(css, `[data-depth="${depth}"] .how-art`).content, /visibility: visible/);
+  }
 });
 
 test("the walkthrough shows one complete step and keeps both controls available", (t) => {
@@ -194,7 +198,10 @@ test("the walkthrough shows one complete step and keeps both controls available"
     assert.deepEqual(controls.map((button) => button.props["aria-disabled"]), [index === 0, index === last]);
     const positions = nodes(tree, (node) => node.props?.["data-current"] !== undefined);
     assert.deepEqual(positions.map((node) => node.props["data-current"]), walkthroughTitles.map((_, i) => i === index));
-    const visible = nodes(tree, (node) => node.type === "li" && !node.props["aria-hidden"]);
+    const cards = nodes(tree, (node) => node.type === "li");
+    assert.deepEqual(cards.map((card) => card.props["data-depth"]),
+      walkthroughTitles.map((_, i) => i > index ? "next" : index - i));
+    const visible = cards.filter((card) => !card.props["aria-hidden"]);
     assert.equal(visible.length, 1);
     assert.equal(visible[0].props["data-active"], true);
     const [step] = nodes(visible[0], (node) => node.props?.className === "how-step");
@@ -268,6 +275,11 @@ test("motion is scoped, progressive and removable for reduced motion", () => {
   const css = readFileSync(new URL("../src/features/landing/landing.css", import.meta.url), "utf8");
   const enabled = cssBlock(css, "@media (prefers-reduced-motion: no-preference)");
   const reduced = cssBlock(css, "@media (prefers-reduced-motion: reduce)");
+  for (const name of ["how-arrive", "how-open", "how-select-slide"]) {
+    const frames = cssBlock(enabled.content, `@keyframes ${name}`);
+    assert.match(frames.content, /translateY\(/);
+    assert.doesNotMatch(frames.content, /translateX?\(/);
+  }
   assert.match(enabled.content, /\.present-landing \.landing-stage-slide/);
   for (const selector of [".how-file", ".how-deck", ".how-tide", ".how-signal", ".how-link", ".how-select", ".how-muted", ".how-line"]) {
     assert.ok(enabled.content.includes(selector), selector);
