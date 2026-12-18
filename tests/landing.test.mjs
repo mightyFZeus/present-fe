@@ -142,7 +142,8 @@ test("the voice demo cues each next slide without starting speech on render", ()
   for (const component of [LandingHero, AutomaticFollowingSection]) {
     const html = renderToStaticMarkup(React.createElement(component));
     assert.match(html, /Try with mic/);
-    assert.match(html, /Prezntly sends audio to ElevenLabs for up to 5 minutes/);
+    assert.match(html, />Voice demo</);
+    assert.doesNotMatch(html, /ElevenLabs/);
     assert.doesNotMatch(html, /Stop mic|Listening/);
   }
 });

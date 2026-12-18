@@ -49,7 +49,7 @@ export function DemoMicNotice({ mic, noticeId }: Props) {
     {mic.status === "listening" && <strong>Listening</strong>}
     <span>
       {mic.message}
-      {!mic.active && <span className="demo-privacy">Prezntly sends audio to ElevenLabs for up to 5 minutes.</span>}
+      {!mic.active && <span className="demo-privacy">Voice demo</span>}
     </span>
   </div>;
 }
