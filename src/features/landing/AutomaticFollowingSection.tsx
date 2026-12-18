@@ -29,7 +29,7 @@ export function AutomaticFollowingSection() {
   const current = slides[slide];
   const from = demo?.from ?? main;
   const status = demo?.reply?.slide === null
-    ? `No match. Still on slide ${slide}.`
+    ? `Still on slide ${slide}.`
     : slide === main ? "Main slide 5" : `Slide ${slide}`;
   const untouched = demo === null;
 
@@ -78,12 +78,12 @@ export function AutomaticFollowingSection() {
   return <section id="off-script" className="landing-shell landing-following-section" aria-labelledby="following-title">
     <div className="landing-feature-copy">
       <h2 id="following-title">Go <em>off script.</em></h2>
-      <p>You’re on slide 5 when someone asks, <strong>“How would you light this room?”</strong> Say a reply into your mic or tap one to see where it takes you.</p>
+      <p>Someone in the audience asks, <strong>“How would you light this room?”</strong> Choose a reply or say it into your mic. See which slide fits your answer.</p>
       <div className="following-replies" role="group" aria-label="Sample replies">
         {replies.map((reply) => (
           <button type="button" key={reply.line} aria-pressed={demo?.reply === reply}
             aria-controls="following-slide" onClick={() => choose(reply)}>
-            <AudioLines size={20} aria-hidden="true" />
+            <AudioLines size={18} aria-hidden="true" />
             <span>“{reply.line}”</span>
             {demo?.reply === reply
               ? <Check size={18} aria-hidden="true" />
@@ -99,7 +99,7 @@ export function AutomaticFollowingSection() {
     <figure className="following-demo" ref={preview} aria-label="Slide matching demo">
       <div className="following-deck" id="following-slide">
         <div className="following-sheet" key={slide}>
-          <span>Slide 0{slide}</span>
+          <span>Slide {slide}</span>
           <strong>{current.title}<span>.</span></strong>
           <LightingArt subject={current.art} />
           <div className="following-progress" aria-hidden="true">
@@ -122,8 +122,8 @@ export function AutomaticFollowingSection() {
             setDemo(slide === main ? firstExample : { from: slide, slide: main, reply: null });
           }}>
           {slide === main
-            ? <><Play size={15} fill="currentColor" aria-hidden="true" />Show example</>
-            : <><CornerUpLeft size={17} aria-hidden="true" />Return to main</>}
+            ? <><Play size={16} fill="currentColor" aria-hidden="true" />Show example</>
+            : <><CornerUpLeft size={16} aria-hidden="true" />Return to main</>}
         </button>
       </figcaption>
     </figure>

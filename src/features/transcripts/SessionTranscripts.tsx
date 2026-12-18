@@ -38,9 +38,12 @@ function TranscriptRow({
         aria-controls={viewing ? readerId : undefined}
         onClick={(event) => view(session.id, event)}
       >
-        View transcript
+        View<span className="sr-only"> transcript</span>
       </button>
-      <button className="button secondary" disabled={pending !== null} onClick={() => download(session.id)}><Download size={15} aria-hidden="true" />{pending === session.id ? "Downloading…" : "Download transcript"}</button>
+      <button className="text-button" disabled={pending !== null} onClick={() => download(session.id)}>
+        <Download size={16} aria-hidden="true" />
+        {pending === session.id ? "Downloading…" : <>Download<span className="sr-only"> transcript</span></>}
+      </button>
     </div>
   </li>;
 }

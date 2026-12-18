@@ -126,7 +126,7 @@ test("an account without credit tracking still shows a blank chart", async (t) =
 
 test("the breakdown selects the latest day with usage when newer days are empty", async (t) => {
   const days = zeroWeek();
-  days[1].liveAudio = 13;
+  days[1].liveAudio = 1;
   days[5].liveAudio = 65;
   const { store, request } = fixture(t, () => ({ id: owner, days }));
   await request.unwrap();
@@ -134,8 +134,10 @@ test("the breakdown selects the latest day with usage when newer days are empty"
   const html = renderToStaticMarkup(React.createElement(Provider, { store },
     React.createElement(CreditUsageChart, { owner }),
   ));
+  assert.match(html, /aria-label="[^"]*1 credit used"/);
   assert.match(html, /aria-label="[^"]*65 credits used" aria-pressed="true"/);
   const breakdown = html.slice(html.indexOf('class="credit-usage-breakdown"'));
+  assert.match(breakdown, /65 credits used/);
   assert.match(breakdown, /Live audio<\/dt><dd>65<\/dd>/);
 });
 

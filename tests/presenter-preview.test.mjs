@@ -146,6 +146,7 @@ test("preview shows next metadata without requests or navigation and handles the
   const markup = html(f);
   assert.match(markup, /Next slide/);
   assert.match(markup, /Topic 3/);
+  assert.match(markup, /2 \/ 3/, "preview uses the slide order even when saved positions skip a number");
   assert.match(markup, /Speaker notes/);
   assert.match(markup, /Explain the next topic/);
   assert.match(markup, /Loading preview/);

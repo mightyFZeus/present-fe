@@ -135,7 +135,7 @@ test("the voice demo cues each next slide without starting speech on render", ()
       onChange() {},
     }));
     assert.ok(html.includes("Say this for slide " + ((index + 1) % stageTopics.length + 1)));
-    assert.ok(html.includes("“" + next.cue.replace(next.match, "<mark>" + next.match + "</mark>") + "”"));
+    assert.ok(html.includes("“<mark>" + next.cue + "</mark>”"));
     assert.ok(html.includes("Voice demo · " + topic.title + " " + topic.accent));
     assert.ok(html.includes("Stop mic"));
   }
@@ -392,6 +392,7 @@ test("off-script replies jump by topic, hold an unclear match and return to the 
   }
   click("good question");
   assert.match(status(), /Still on slide 5/);
+  assert.doesNotMatch(status(), /No match/);
   click("more sun");
   assert.equal(buttons()[0].props["aria-pressed"], true);
   assert.match(status(), /Slide 5 to Slide 2 Daylight/);

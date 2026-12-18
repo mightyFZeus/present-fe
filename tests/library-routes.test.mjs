@@ -348,6 +348,17 @@ test("library upload stays in the library while the accepted deck prepares", asy
 });
 
 
+test("an empty personal library shows one file picker without a redundant upload toggle", async (t) => {
+  const f = fixture(t, () => reply({ data: { presentations: [], nextCursor: "" } }));
+  const controller = new WorkspaceController(f.store);
+  await f.store.dispatch(presentationsApi.endpoints.listPresentations.initiate(undefined)).unwrap();
+  const html = renderToStaticMarkup(React.createElement(Provider, { store: f.store },
+    React.createElement(SavedPresentations, { controller, canUpload: true, canManage: true })));
+  assert.match(html, /No presentations yet/);
+  assert.equal(html.match(/type="file"/g)?.length, 1);
+  assert.doesNotMatch(html, /aria-controls="library-upload"|id="library-upload" hidden/);
+});
+
 test("shared workspace member can open assigned decks without upload or admin controls", async (t) => {
   const noticesEnabled = [];
   t.mock.method(creditNotices, "usePreparationCreditNotice", (_presentations, enabled) => {
@@ -360,6 +371,7 @@ test("shared workspace member can open assigned decks without upload or admin co
     React.createElement(SavedPresentations, { controller, scope: B, canManage: false })));
   assert.ok(html.includes(`href="/workspace/${A}?workspace=${B}"`));
   assert.deepEqual(noticesEnabled, [false]);
+  assert.match(html, /class="saved-format-on-cover">PDF</);
   assert.doesNotMatch(html, /Upload presentation|Rename Fictional|Delete Fictional|Select all shown/);
 });
 
@@ -408,6 +420,9 @@ test("owners can open shared uploads from Personal but can only manage invites i
   assert.match(shared, /Upload and assign<\/button>/);
   assert.match(shared, /<legend>Assign this deck to members<\/legend>/);
   assert.match(shared, /Team presenter/);
+  assert.match(shared, /<summary>Edit role.*?Team presenter/);
+  assert.match(shared, /Remove<span class="sr-only"> Team presenter/);
+  assert.doesNotMatch(shared, /Confirm removal/);
   assert.match(shared, /Invite by email/);
   assert.match(shared, /pending@example\.test/);
   assert.match(shared, /Revoke invite/);

@@ -13,7 +13,7 @@
   min-height: 44px;
   border-radius: var(--button-radius);
   color: inherit;
-  padding: 0.45rem 0.85rem;
+  padding: 0.5rem 1rem;
   text-decoration: none;
 }
 
@@ -28,16 +28,16 @@
   border: 1px solid var(--line);
   border-radius: 20px;
   margin: 2rem 0 0;
-  padding: clamp(1rem, 3vw, 1.7rem);
+  padding: clamp(1rem, 3vw, 1.5rem);
 }
 
 .shared-workspace-switcher a:not([aria-current]):hover { background: #30423b; }
 .shared-workspace-panel h2 { margin: 0; font: 400 clamp(32px, 4vw, 46px)/1.1 var(--font-display); scroll-margin-top: 32px; }
 .shared-workspace-panel > .shared-invite-form {
-  padding: clamp(14px, 2vw, 24px);
+  padding: clamp(16px, 2vw, 24px);
   background: var(--surface-muted);
   border-radius: 14px;
-  margin-top: 22px;
+  margin-top: 20px;
 }
 .shared-workspace-panel > .shared-invite-form > label:first-child { flex: 1 0 min(260px, 100%); }
 .shared-workspace-panel > .shared-invite-form > .button { background: var(--accent); color: white; }
@@ -48,7 +48,7 @@
 .shared-member-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .shared-member-list small { color: var(--muted); font-size: 13px; }
 .shared-member-list .text-button { min-height: 44px; color: var(--danger); }
-.shared-workspace-panel p { margin-block: 0.6rem 1rem; }
+.shared-workspace-panel p { margin-block: .5rem 1rem; }
 
 .shared-invite-form {
   align-items: end;
@@ -60,7 +60,7 @@
 .shared-invite-form label,
 .workspace-auth-form label {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.5rem;
 }
 
 .shared-invite-form input,
@@ -70,7 +70,7 @@
   border-radius: 0.5rem;
   color: inherit;
   font: inherit;
-  min-height: 2.65rem;
+  min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
 }
 
@@ -86,7 +86,7 @@
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  padding: 18px 0;
+  padding: 16px 0;
 }
 
 .shared-member-list small { display: block; }
@@ -94,7 +94,7 @@
 
 .shared-deck-members {
   display: grid;
-  gap: 0.45rem;
+  gap: 0.5rem;
   margin: 0 0 1rem;
   padding: 1rem;
   border: 1px solid var(--line);
@@ -119,13 +119,13 @@
 
 .workspace-auth-form {
   display: grid;
-  gap: 0.8rem;
-  margin-block: 0.9rem;
+  gap: 1rem;
+  margin-block: 1rem;
 }
 
 .invite-password-field {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.5rem;
 }
 
 .invite-password-input {
@@ -161,7 +161,7 @@
 }
 
 .shared-invite-form select {
-  min-height: 2.65rem;
+  min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
   color: var(--ink);
   background: var(--surface);
@@ -201,16 +201,31 @@
   .shared-workspace-panel > .shared-invite-form > button { width: 100%; }
 }
 
-.shared-member-list li > div:first-child { flex: 1; }
+.shared-member-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.workspace-member-actions { align-items: start; }
+.workspace-member-actions summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 500;
+  padding: 12px 8px;
+  line-height: 20px;
+}
+.workspace-member-actions summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.workspace-member-actions > span { align-self: center; }
+.workspace-member-actions details { min-width: 0; max-width: 100%; }
+.workspace-member-actions details[open] { padding: 0 12px 12px; background: var(--surface-muted); border-radius: 12px; }
+.workspace-member-actions details[open] summary { padding-inline: 0; }
+.shared-member-list li:has(details[open]) { flex-wrap: wrap; align-items: start; }
 .shared-member-list .text-button { padding-inline: 12px; border-radius: var(--button-radius); }
 .shared-member-list .text-button:hover:not(:disabled) { background: var(--danger-tint); }
-.shared-invite-form :is(input,select):not([type="checkbox"]) { min-height: 46px; border-radius: 12px; }
+.shared-invite-form :is(input,select):not([type="checkbox"]) { min-height: 48px; border-radius: 12px; }
 .shared-workspace-panel .workspace-plan-name { color: var(--accent); font-weight: 600; }
 @media (max-width: 640px) {
   .workspace-member-actions, .shared-invite-form, .shared-workspace-panel > .button { width: 100%; }
-  .workspace-member-actions .shared-invite-form > * { flex: 1 0 auto; }
+  .workspace-member-actions .shared-invite-form > * { flex: 1 1 auto; }
+  .workspace-member-actions details[open] { width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .shared-workspace-switcher a { transition: background-color 180ms; }
-  .shared-deck-members, .shared-member-list li { animation: studio-in 300ms var(--studio-ease); }
 }

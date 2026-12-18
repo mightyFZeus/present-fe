@@ -137,13 +137,13 @@ export const restoreSession = createAsyncThunk<void, void, ApiThunkConfig>(
       context.dispatch(restoreFinished({ generation, attempt,
         message: result.error.status === 401 || result.error.status === 404
           ? undefined : result.error.status === "CONFIGURATION_ERROR"
-          ? result.error.message : "Your session could not be restored. Retry or sign in with Google.",
+          ? result.error.message : "Your session could not be restored. Retry or sign in.",
       }));
       return;
     }
     const session = readSession(unwrapData(result.data));
     if (!session) {
-      context.dispatch(restoreFinished({ generation, attempt, message: "The backend returned an invalid session. Retry or sign in with Google." }));
+      context.dispatch(restoreFinished({ generation, attempt, message: "This session has ended. Retry or sign in." }));
       return;
     }
     context.dispatch(sessionEstablished({ generation, attempt, ...session }));

@@ -140,17 +140,16 @@ function SavedPresentationCard({
         <span className={`saved-cover${preparing ? " is-preparing" : ""}`} aria-hidden="true">
           {preparing ?
             <DeckPreparationMark queued={presentation.status === "queued"} /> : <>
-          <span className="saved-cover-format"><FileText size={15} strokeWidth={1.5} />{presentation.format.toUpperCase()}</span>
-          <span className="saved-cover-title">{documentTitle(presentation.filename)}</span>
-          <span className="saved-cover-bottom"><span>PREZNTLY / DECK</span><ArrowUpRight size={20} /></span>
-          </>}
+              <span className="saved-cover-format"><FileText size={16} />{presentation.format.toUpperCase()}</span>
+              <span className="saved-cover-title" title={presentation.filename}>{documentTitle(presentation.filename)}</span>
+            </>}
         </span>
         <span className="saved-file-copy">
           <span className={`saved-status ${presentation.status}`}>
             <span className="status-dot" aria-hidden="true" />{statusLabels[presentation.status]}
           </span>
           <strong title={presentation.filename}>{presentation.filename}</strong>
-          <span className="saved-open-label">{preparing ? "Available when ready" : presentation.status === "ready" ? "Open presentation" : "View preparation status"}{!preparing && <ArrowUpRight size={14} aria-hidden="true" />}</span>
+          <span className="saved-open-label">{preparing ? "Available when ready" : presentation.status === "ready" ? "Open presentation" : "View preparation status"}{!preparing && <ArrowUpRight size={16} aria-hidden="true" />}</span>
         </span>
   </>;
 
@@ -179,10 +178,10 @@ function SavedPresentationCard({
       />
       <div className="saved-inline-actions">
         <button type="submit" className="button secondary" disabled={actionLocked}>
-          <Check size={14} aria-hidden="true" />{pending ? "Saving…" : "Save name"}
+          <Check size={16} aria-hidden="true" />{pending ? "Saving…" : "Save name"}
         </button>
         <button type="button" className="text-button" disabled={actionLocked} onClick={cancel}>
-          <X size={14} aria-hidden="true" />Cancel
+          <X size={16} aria-hidden="true" />Cancel
         </button>
       </div>
     </form> : mode === "delete" ? <div className="saved-delete" role="group" aria-labelledby={label}>
@@ -231,8 +230,10 @@ function SavedPresentationCard({
       </Link>}
       <div className="saved-row-footer">
         <span className="saved-file-meta">
-          {presentation.format.toUpperCase()}
-          {presentation.slideCount > 0 ? ` · ${presentation.slideCount} ${presentation.slideCount === 1 ? "slide" : "slides"}` : ""}
+          <span className={preparing ? undefined : "saved-format-on-cover"}>{presentation.format.toUpperCase()}</span>
+          {presentation.slideCount > 0 && <span>
+            {presentation.slideCount} {presentation.slideCount === 1 ? "slide" : "slides"}
+          </span>}
           {Number.isFinite(Date.parse(presentation.createdAt)) && <time dateTime={presentation.createdAt}>
             {new Date(presentation.createdAt).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
           </time>}
@@ -244,7 +245,7 @@ function SavedPresentationCard({
           aria-label={`Rename ${presentation.filename}`}
           disabled={selectionLocked || !!activeMutation}
           onClick={() => { setFilename(presentation.filename); setError(null); setMode("rename"); }}
-        ><Pencil size={15} aria-hidden="true" /></button>}
+        ><Pencil size={16} aria-hidden="true" /></button>}
         {canManage && <button
           ref={remove}
           type="button"
@@ -252,7 +253,7 @@ function SavedPresentationCard({
           aria-label={`Delete ${presentation.filename}`}
           disabled={selectionLocked || !!activeMutation}
           onClick={() => { setError(null); setMode("delete"); }}
-        ><Trash2 size={15} aria-hidden="true" /></button>}
+        ><Trash2 size={16} aria-hidden="true" /></button>}
       </div>
       {canManage && scope && members && <button
         type="button"
@@ -285,6 +286,7 @@ export function SavedPresentations({
   const pendingWrites = useAppSelector((state) => state.workspace.savedPending);
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [showUpload, setShowUpload] = useState(false);
+  const uploading = useAppSelector((state) => state.workspace.upload.status === "uploading");
   const [selection, setSelection] = useState<{
     generation: number;
     ids: string[];
@@ -430,6 +432,8 @@ export function SavedPresentations({
     setBatch(null);
   };
 
+  const emptyLibrary = !loading && !query.error && presentations.length === 0;
+  const panelOpen = showUpload || emptyLibrary || uploading;
   const readyCount = presentations.filter((deck) => deck.status === "ready" && deck.canPresent !== false).length;
   return <section className="saved-presentations" aria-labelledby="saved-presentations-title" aria-busy={query.isFetching}>
     <div className="section-heading saved-heading">
@@ -441,27 +445,42 @@ export function SavedPresentations({
         </p>}
       </div>
       <div className="library-heading-actions">
-      {canUpload && <button type="button" className="button primary" disabled={!authenticated} onClick={() => {
-        setShowUpload(true);
-        if (!scope) document.getElementById("presentation-file-input")?.click();
-      }}><FileUp size={16} aria-hidden="true" />{scope && canManage ? "Upload and assign" : "Upload presentation"}</button>}
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="Refresh saved presentations"
-        disabled={!authenticated || query.isFetching}
-        onClick={() => void query.refetch()}
-      ><RefreshCw size={15} aria-hidden="true" /></button>
+        {canUpload && (!emptyLibrary || (scope && canManage)) && <button
+          type="button"
+          className={panelOpen ? "button secondary" : "button primary"}
+          disabled={!authenticated || uploading}
+          aria-controls="library-upload"
+          aria-expanded={emptyLibrary ? undefined : panelOpen}
+          onClick={() => {
+            if (emptyLibrary) {
+              document.getElementById("library-upload")?.scrollIntoView({ block: "nearest" });
+              document.querySelector<HTMLElement>("#library-upload input[type=checkbox], #library-upload button")?.focus();
+              return;
+            }
+            setShowUpload(!showUpload);
+            if (!scope && !showUpload) document.getElementById("presentation-file-input")?.click();
+          }}
+        >
+          {showUpload && !emptyLibrary ? <><X size={16} aria-hidden="true" />Close upload</> :
+            <><FileUp size={16} aria-hidden="true" />{scope && canManage ? "Upload and assign" : "Upload presentation"}</>}
+        </button>}
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Refresh saved presentations"
+          disabled={!authenticated || query.isFetching}
+          onClick={() => void query.refetch()}
+        ><RefreshCw size={16} aria-hidden="true" /></button>
       </div>
     </div>
-    {canUpload && <div className="library-upload" hidden={!showUpload && (loading || !!query.error || presentations.length > 0)}>
-      {!loading && !query.error && !presentations.length && <div className="library-empty-copy">
+    {canUpload && <div className="library-upload" id="library-upload" hidden={!panelOpen}>
+      {emptyLibrary && <div className="library-empty-copy">
         <h2>No presentations yet</h2>
-        <p>Your uploaded files will live here. Add a document or slide deck to get started.</p>
+        <p>Upload your first deck to preview it and start presenting.</p>
       </div>}
       <UploadPanel controller={controller} library onUploaded={onUploaded} members={scope && canManage ? members ?? [] : undefined} />
     </div>}
-    {!canManage && !loading && !query.error && presentations.length === 0 &&
+    {!canUpload && !canManage && emptyLibrary &&
       <p>Your workspace owner has not assigned you any decks yet.</p>}
     {presentations.length > 0 && <div className="library-tools">
       {canManage && <div
@@ -516,7 +535,7 @@ export function SavedPresentations({
               setNotice(null);
             }}
           >
-            <Trash2 size={15} aria-hidden="true" />
+            <Trash2 size={16} aria-hidden="true" />
             {failures.length ? "Retry selected" : "Delete selected"}
           </button>
         </div>
@@ -530,11 +549,11 @@ export function SavedPresentations({
       <div className="library-views" role="group" aria-label="Presentation layout">
         <button type="button" aria-label="Grid view" title="Grid view"
           aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>
-          <LayoutGrid size={17} aria-hidden="true" />
+          <LayoutGrid size={18} aria-hidden="true" />
         </button>
         <button type="button" aria-label="List view" title="List view"
           aria-pressed={layout === "list"} onClick={() => setLayout("list")}>
-          <List size={19} aria-hidden="true" />
+          <List size={18} aria-hidden="true" />
         </button>
       </div>
     </div>}

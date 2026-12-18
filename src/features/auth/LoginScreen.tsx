@@ -13,8 +13,7 @@ export function LoginScreen() {
   return <main className="auth-page">
     <section className="auth-login" aria-labelledby="login-title">
       <Link href="/" className="auth-brand" aria-label="Prezntly home"><BrandMark /><span>Prezntly</span></Link>
-      <h1 id="login-title">Welcome to <em>Prezntly</em></h1>
-      <p className="auth-intro">Bring your slides. We’ll follow your voice.</p>
+      <h1 id="login-title">Sign in to your <em>workspace</em></h1>
       {status === "unauthenticated" ? <><GoogleSignIn /><PasswordSignIn /></> : <p className="auth-pending" role="status">{status === "restoring" ? "Checking your sign-in…" : "Opening your workspace…"}</p>}
     </section>
   </main>;

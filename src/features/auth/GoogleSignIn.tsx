@@ -8,7 +8,7 @@ import { googleRetry, googleStatus } from "@/features/workspace/workspaceSlice";
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
 export function GoogleSignIn() {
   const store = useAppStore(); const host = useRef<HTMLDivElement>(null);
-  const { generation, loginAttempt, isSigningIn, error, restoreStatus, restoreFailed } = useAppSelector((state) => state.auth);
+  const { generation, loginAttempt, isSigningIn, restoreStatus, restoreFailed } = useAppSelector((state) => state.auth);
   const google = useAppSelector((state) => state.workspace.google);
   useEffect(() => {
     if (!clientId) { store.dispatch(googleStatus("unconfigured")); return; }
@@ -30,7 +30,6 @@ export function GoogleSignIn() {
     <div ref={host} className={`auth-google-button ${isSigningIn ? "busy" : ""}`} aria-busy={isSigningIn} />
     {(isSigningIn || google.status === "loading") && <p className="auth-supporting" role="status"><LoaderCircle size={14} className="auth-spinner" aria-hidden="true" />{isSigningIn ? "Signing you in…" : "Loading sign-in…"}</p>}
     {google.status === "error" && <div className="auth-error" role="alert"><p>Google sign-in could not load.</p><button className="auth-retry" onClick={() => store.dispatch(googleRetry())}>Try again</button></div>}
-    {error && <p className="auth-error" role="alert">{error}</p>}
     {restoreFailed && <button className="auth-retry" onClick={() => void store.dispatch(restoreSession())}>Retry session</button>}
   </div>;
 }

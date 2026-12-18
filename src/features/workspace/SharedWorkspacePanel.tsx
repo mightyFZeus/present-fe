@@ -95,6 +95,7 @@ export function SharedWorkspacePanel({ team, scope, ownerName }: {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [invite, sending] = useInviteWorkspaceMemberMutation();
+  const [confirmRemoval, setConfirmRemoval] = useState<string>();
   const [remove, removing] = useRemoveWorkspaceMemberMutation();
   const [revoke, revoking] = useRevokeWorkspaceInviteMutation();
   const [updateRole, updating] = useChangeWorkspaceRoleMutation();
@@ -120,6 +121,7 @@ export function SharedWorkspacePanel({ team, scope, ownerName }: {
       const target = { workspaceId: scope, id };
       if (pending) await revoke(target).unwrap();
       else await remove(target).unwrap();
+      if (!pending) setConfirmRemoval(undefined);
       setMessage(pending ? "Invitation revoked." : "Member removed.");
     } catch (cause) {
       setError(workspaceError(cause));
@@ -142,7 +144,7 @@ export function SharedWorkspacePanel({ team, scope, ownerName }: {
     </p>
     {team.manageBilling && <a className="button secondary" href={workspaceBillingHref(team.id)}>Manage workspace billing</a>}
     {manager && <p>{team.seatLimit > 0
-      ? (reserved + " of " + team.seatLimit + " member seats reserved. Pending invites count toward the limit.")
+      ? (reserved + " of " + team.seatLimit + " seats in use, including pending invites.")
       : "Member access is paused until your workspace has an eligible plan."}</p>}
     {manager && team.seatLimit > 0 && <form className="shared-invite-form" onSubmit={submit}>
       <label>Invite by email <input
@@ -174,16 +176,25 @@ export function SharedWorkspacePanel({ team, scope, ownerName }: {
             {member.name && member.email && <small>{member.email}</small>}
           </span>
           {canEditRole && <div className="workspace-member-actions">
-            {team.seatLimit > 0 && <WorkspaceMemberRoleForm
-              key={memberRole + ":" + member.manageBilling}
-              owner={own}
-              member={member}
-              busy={busy}
-              save={(nextRole, manageBilling) => saveRole(member.id, nextRole, manageBilling)}
-            />}
-            <button className="text-button" type="button" disabled={busy} onClick={() => void cancel(member.id, false)}>
-              Remove
+            {team.seatLimit > 0 && confirmRemoval !== member.id && <details key={memberRole + ":" + member.manageBilling}>
+              <summary>Edit role<span className="sr-only"> for {member.name || member.email || "member"}</span></summary>
+              <WorkspaceMemberRoleForm
+                owner={own}
+                member={member}
+                busy={busy}
+                save={(nextRole, manageBilling) => saveRole(member.id, nextRole, manageBilling)}
+              />
+            </details>}
+            <button key="remove-toggle" className={confirmRemoval === member.id ? "button secondary" : "text-button"}
+              type="button" disabled={busy} aria-expanded={confirmRemoval === member.id}
+              onClick={() => setConfirmRemoval(confirmRemoval === member.id ? undefined : member.id)}>
+              {confirmRemoval === member.id ? "Cancel" : "Remove"}
+              <span className="sr-only"> {member.name || member.email || "member"}</span>
             </button>
+            {confirmRemoval === member.id && <button className="text-button" type="button" disabled={busy}
+              onClick={() => void cancel(member.id, false)}>
+              Confirm removal<span className="sr-only"> of {member.name || member.email || "member"}</span>
+            </button>}
           </div>}
         </li>;
       })}

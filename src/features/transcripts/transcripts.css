@@ -1,24 +1,25 @@
 .transcript-panel { flex-shrink: 0; border-top: 1px solid var(--line); padding-top: 16px; }
 .transcript-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
-.transcript-heading h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+.transcript-heading h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 0 0 8px; font-weight: 600; }
 .transcript-heading h2 svg { color: var(--accent); }
-.transcript-heading p, .transcript-empty { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 0; }
+.transcript-heading p, .transcript-empty { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; }
 .transcript-empty { padding: 12px 0; }
-.transcript-list { list-style: none; padding: 0; margin: 10px 0 0; max-height: 200px; overflow-y: auto; }
+.transcript-list { list-style: none; padding: 0; margin: 12px 0 0; max-height: 200px; overflow-y: auto; }
 .transcript-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
-.transcript-list li > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.transcript-list time { color: var(--ink); font-size: 13px; font-weight: 550; }
-.transcript-list li > div > span { color: var(--muted); font-size: 12px; }
-.transcript-list .button { font-size: 12px; }
-@media (max-width: 560px) { .transcript-list li { align-items: start; flex-direction: column; gap: 10px; } }
+.transcript-list li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.transcript-list time { color: var(--ink); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.transcript-list li > div > span { color: var(--muted); font-size: 13px; }
+.transcript-list .button { font-size: 13px; }
+@media (max-width: 560px) { .transcript-list li { align-items: start; flex-direction: column; gap: 12px; } }
 
+.transcript-list .transcript-row-actions .text-button:disabled { opacity: .55; cursor: not-allowed; }
 .transcript-list .transcript-row-actions {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.transcript-row-actions .text-button { font-size: 12px; }
+.transcript-row-actions .text-button { font-size: 13px; }
 .transcript-list .transcript-finish-error { color: var(--danger); max-width: 48ch; }
 
 body:has(.transcript-reader[open]) {

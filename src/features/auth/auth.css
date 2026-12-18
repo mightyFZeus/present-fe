@@ -2,31 +2,31 @@ main.auth-page {
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: clamp(14px, 5vw, 70px);
+  padding: clamp(16px, 5vw, 72px);
   background: var(--studio-dark) var(--studio-grain);
 }
 main.auth-page > .auth-pending { color: var(--studio-cream); }
 .auth-page .auth-login {
   position: relative;
-  width: min(100%, 476px);
+  width: min(100%, 472px);
   min-width: 0;
-  padding: clamp(24px, 5vw, 50px) clamp(18px, 5vw, 42px);
-  border-radius: 24px;
+  padding: clamp(24px, 5vw, 48px) clamp(20px, 5vw, 40px);
+  border-radius: 20px;
   text-align: center;
   background: var(--studio-paper);
 }
 .auth-page .auth-brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-height: 44px;
   font-size: 22px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -.04em;
   margin-bottom: 24px;
 }
 .auth-page .auth-login h1 {
-  margin: 0 0 12px;
+  margin: 0 0 24px;
   font-family: var(--font-display);
   font-size: clamp(36px, 4.2vw, 48px);
   text-wrap: balance;
@@ -40,7 +40,7 @@ main.auth-page > .auth-pending { color: var(--studio-cream); }
 .auth-page .auth-pending, .auth-page .auth-supporting { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 0; display: flex; justify-content: center; align-items: center; gap: 8px; }
 .auth-page .auth-error { margin: 0; font-size: 14px; line-height: 1.6; color: var(--danger); overflow-wrap: anywhere; }
 .auth-page .auth-error p { margin: 0; }
-.auth-page .auth-retry { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--button-radius); font-size: 14px; cursor: pointer; }
+.auth-page .auth-retry { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--button-radius); font-size: 14px; cursor: pointer; }
 .auth-page .auth-retry:hover { background: var(--surface-muted); }
 .auth-page .auth-spinner { animation: auth-flow-spin 1s linear infinite; }
 @keyframes auth-flow-spin { to { transform: rotate(360deg); } }
@@ -69,35 +69,31 @@ main.auth-page > .auth-pending { color: var(--studio-cream); }
   justify-content: center;
   width: 100%;
   min-height: 48px;
-  margin-top: 6px;
+  margin-top: 4px;
   background: var(--accent);
   color: white;
   border-radius: var(--button-radius);
   font-weight: 600;
 }
 .auth-page .button.primary:hover { background: var(--accent-hover); }
-.auth-page .auth-google-sign-in + .auth-retry, .auth-page .button + .auth-retry { margin-top: 18px; }
+.auth-page .auth-error + .auth-retry, .auth-page .auth-google-sign-in + .auth-retry, .auth-page .button + .auth-retry { margin-top: 16px; }
 .auth-page button:disabled { opacity: .6; }
 
 .auth-page .auth-login h1 em { color: var(--accent); }
-.auth-login .auth-google-sign-in + .workspace-auth-form {
-  margin-top: 22px;
-  padding-top: 22px;
+.auth-page .auth-google-sign-in + .auth-error { margin: 12px 0 0; }
+.auth-page :is(.auth-google-sign-in, .auth-error) + .workspace-auth-form {
+  margin-top: 20px;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
 }
 .auth-page .auth-google-sign-in > .auth-error { width: 100%; }
-.auth-page .auth-google-sign-in .auth-retry { margin-top: 12px; }
-.auth-page .auth-login .auth-google-sign-in + .auth-retry {
+.auth-page .auth-google-sign-in .auth-error .auth-retry { margin-top: 12px; }
+.auth-page :is(.auth-login, .billing-sign-in > div) :is(.auth-google-sign-in, .auth-error) + .auth-retry {
   margin-top: 12px;
   color: var(--studio-cream);
   background: var(--studio-dark);
   border-color: transparent;
   min-height: 48px;
 }
-.auth-page .auth-login .auth-google-sign-in + .auth-retry:hover { background: var(--accent); }
+.auth-page :is(.auth-login, .billing-sign-in > div) :is(.auth-google-sign-in, .auth-error) + .auth-retry:hover { background: var(--accent); }
 .auth-login .workspace-auth-form input { border-radius: 12px; }
-@media (prefers-reduced-motion: no-preference) {
-  .auth-login :is(.auth-intro, .auth-google-sign-in, .auth-google-sign-in + .auth-retry) {
-    animation: studio-in 380ms 80ms var(--studio-ease) backwards;
-  }
-}

@@ -2,7 +2,7 @@ import { BrandMark } from "@/components/BrandMark";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 
-export function LandingFooter({ compact = false }: { compact?: boolean }) {
+export function LandingFooter({ compact = false, workspace }: { compact?: boolean; workspace?: string }) {
   return <footer className="landing-footer">
     {!compact && <div className="landing-shell landing-closing">
       <h2>Ready to <em>present?</em></h2>
@@ -15,7 +15,7 @@ export function LandingFooter({ compact = false }: { compact?: boolean }) {
         <Link href="/#how-it-works">How it works</Link>
         <Link href="/#questions">Questions</Link>
         <Link href="/pricing">Pricing</Link>
-        <Link href="/login">Workspace</Link>
+        <Link href={workspace ?? "/login"}>Workspace</Link>
       </nav>
     </div>
   </footer>;

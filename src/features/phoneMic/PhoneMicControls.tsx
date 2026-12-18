@@ -26,7 +26,7 @@ function PairCode({ phone }: { phone: PhoneMicHost }) {
     <div>
       <p>{path ? "Scan with your phone or open " : "On your phone, open "}<strong>{url}</strong></p>
       <span className="pair-number">{phone.code}</span>
-      <p>Tap Connect phone. Enter the code if needed.</p>
+      <p>Enter the code if needed, then tap Connect phone.</p>
       <p className="pair-time">Expires in {seconds}s</p>
     </div>
   </div>;

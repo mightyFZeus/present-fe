@@ -171,10 +171,11 @@ export function WorkspaceInvite() {
         <p role="alert">Open the invitation link in your email to join.</p>}
       {stage === "sign-in" && auth.restoreStatus === "ready" &&
         <form className="workspace-auth-form" aria-label="Invitation sign-in" onSubmit={verify}>
+          <p>Enter the email address and temporary password from your invitation.</p>
           <label>Email <input name="email" type="email" autoComplete="username" required maxLength={254} /></label>
           <InvitePasswordField label="Temporary password" name="temporaryPassword" autoComplete="current-password" />
           <button type="submit" className="button primary" disabled={busy}>
-            {busy ? "Checking…" : "Sign in"}
+            {busy ? "Checking…" : "Verify invitation"}
           </button>
         </form>}
       {stage === "new-password" &&
@@ -190,7 +191,7 @@ export function WorkspaceInvite() {
           <button type="button" className="auth-retry" disabled={busy} onClick={restart}>Back</button>
         </form>}
       {stage === "existing-account" && (auth.user ? <>
-        <p>This email already has a Prezntly account. Join with that account.</p>
+        <p>You’re signed in as <strong>{[auth.user.firstName, auth.user.lastName].filter(Boolean).join(" ") || "a Prezntly user"}</strong>. Join with the account that received this invitation.</p>
         <button className="button primary" type="button" disabled={busy} onClick={() => void joinExisting()}>
           {busy ? "Joining…" : "Join workspace"}
         </button>

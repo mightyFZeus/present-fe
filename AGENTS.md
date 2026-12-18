@@ -1,5 +1,9 @@
 # Prezntly frontend conventions
 
+- For any Prezntly artwork, images, or visual artifacts, use the
+  `$prezntly-brand` skill when available. Follow the artwork palette in
+  `DESIGN.md` and reuse the website color variables. Leave user content intact.
+
 - Use TypeScript and the existing App Router/`next/*` application APIs through
   vinext, Vite and the native Cloudflare integration. Keep application imports
   unchanged. Read the installed vinext documentation and the explicit migration

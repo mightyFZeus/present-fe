@@ -180,6 +180,22 @@ test("checkout still rejects a URL from a different host", async (t) => {
   await assert.rejects(request.unwrap(), { status: "INVALID_RESPONSE" });
 });
 
+test("an expired plan shows its end date and the new monthly price", async (t) => {
+  const expired = { ...subscription, plan: "starter", periodEnd: date, status: "expired" };
+  const store = fixture(t, { "/v1/billing/subscription": expired });
+  const plan = store.dispatch(billingApi.endpoints.getBillingSubscription.initiate(owner));
+  t.after(() => plan.unsubscribe());
+  await plan.unwrap();
+  setNavigationContext({ pathname: "/billing", searchParams: new URLSearchParams({ plan: "pro" }), params: {} });
+  t.after(() => setNavigationContext(null));
+  const html = renderToStaticMarkup(React.createElement(Provider, { store }, React.createElement(BillingPage)));
+  assert.match(html, /Free plan/);
+  assert.match(html, /previous plan was Starter/);
+  assert.match(html, /Cycle ended/);
+  assert.doesNotMatch(html, /Next payment due/);
+  assert.match(html, /Pro · ₦15,000 per month/);
+});
+
 test("an active plan shows the saved upgrade quote before continuing to Paystack", async (t) => {
   const periodEnd = new Date(Date.now() + 60_000).toISOString();
   const upgrade = {
@@ -229,6 +245,7 @@ test("an active plan shows the saved upgrade quote before continuing to Paystack
   t.mock.method(appHooks, "useAppStore", () => store);
   t.mock.method(appHooks, "useAppSelector", (select) => select(store.getState()));
   t.mock.method(profileHooks, "useGetProfileQuery", () => ({}));
+  t.mock.method(billingApi.endpoints.getBillingPayment, "useQueryState", () => ({}));
   t.mock.method(billingHooks, "useGetBillingSubscriptionQuery", () => ({
     currentData: { ...subscription, status: "active", plan: "starter", periodEnd },
   }));
@@ -299,6 +316,8 @@ test("workspace billing checkout and Paystack return keep the workspace in scope
   const html = renderToStaticMarkup(React.createElement(AppRouterContext.Provider, { value: router },
     React.createElement(Provider, { store }, React.createElement(BillingPage, { returning: true })),
   ));
+  assert.equal(html.split('href="/workspace?workspace=' + workspaceId + '"').length - 1, 2,
+    "the header and footer both lead back to the paid workspace");
   assert.ok(html.includes('href="/billing?workspace=' + workspaceId + '"'));
   for (const effect of effects) effect();
   assert.deepEqual(destinations, ["/workspace?workspace=" + workspaceId]);

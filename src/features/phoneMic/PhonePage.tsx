@@ -31,7 +31,7 @@ export function PhonePage() {
         event.preventDefault();
         input.pair(code.current?.value ?? "");
       }}>
-        <label htmlFor="pair-code">Enter the six-digit code from the presentation device.</label>
+        <label htmlFor="pair-code">Six-digit code from your presentation screen</label>
         <input id="pair-code" type="text" inputMode="numeric" autoComplete="off" placeholder="000000"
           pattern="[0-9]{6}" required ref={code} maxLength={6}
           onInput={(event) => { event.currentTarget.value = event.currentTarget.value.replace(/\D/g, ""); }} />
@@ -69,7 +69,7 @@ export function PhonePage() {
           ? "Your mic stays live in the background if your browser allows it. Some phones silence it when the screen locks."
           : state.status === "paused" || active || state.status === "permission"
           ? "Keep this page visible until Following starts. Your mic can then stay live in other apps or with the screen locked."
-          : "Place the phone near you or connect a headset with a microphone."}
+          : "Keep your phone nearby, or use a headset with a microphone."}
       </p>
     </div>
     {state.issue && <MicrophoneNotice issue={state.issue}

@@ -23,48 +23,47 @@
   position: absolute; z-index: 1; left: 50%; top: max(16px, env(safe-area-inset-top));
   transform: translateX(-50%); width: max-content; max-width: min(48rem, calc(100% - 24px));
   max-height: min(9rem, 25dvh); overflow: hidden; overflow-wrap: anywhere;
-  padding: 10px 16px; border-radius: 8px; pointer-events: none;
+  padding: 12px 16px; border-radius: 8px; pointer-events: none;
   color: white; background: black; text-align: center;
   font-size: clamp(14px, 2vw, 22px); line-height: 1.45;
 }
 .presentation-transcript p { margin: 0; }
 .presentation-toolbar {
   position: absolute; z-index: 2; left: 50%; bottom: max(20px, env(safe-area-inset-bottom));
-  transform: translateX(-50%); max-width: calc(100% - 24px);
-  color: var(--studio-cream); background: var(--studio-dark) var(--studio-grain);
-  border: 1px solid oklch(0.42 0.012 200); border-radius: 18px; padding: 6px;
+  transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px);
+  color: var(--studio-cream); background: var(--studio-dark);
+  border: 1px solid oklch(0.42 0.012 200); border-radius: 16px; padding: 8px;
   transition: opacity 160ms ease-out, visibility 160ms ease-out;
 }
 .presentation-toolbar.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-.presentation-control-row, .presentation-navigation { display: flex; align-items: center; gap: 3px; }
+.presentation-control-row, .presentation-navigation { display: flex; align-items: center; gap: 4px; }
 .presentation-control-row { flex-wrap: wrap; justify-content: center; }
 .presentation-control-row button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  flex-shrink: 0; min-width: 40px; min-height: 44px; padding: 8px;
-  color: inherit; background: transparent; border: 1px solid transparent; border-radius: var(--button-radius);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 8px;
+  color: inherit; background: transparent; border: 1px solid transparent; border-radius: 8px;
   font-size: 13px; line-height: 1.2;
 }
 .presentation-control-row button:hover:not(:disabled) { background: oklch(0.36 0.012 200); }
 .presentation-control-row button:focus-visible { outline-color: oklch(0.8 0.07 185); outline-offset: 1px; }
 .presentation-control-row button:disabled { opacity: 0.4; }
-.presentation-workspace-button { margin-right: 6px; }
-.presentation-count { min-width: 41px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
-.presentation-status { display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 11px; white-space: nowrap; }
+.presentation-workspace-button { margin-right: 8px; }
+.presentation-count { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.presentation-status { display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 .presentation-status .status-dot { background: oklch(0.62 0.01 190); }
 .presentation-status:has(.status-dot.active) { color: var(--studio-mint); }
 .presentation-status .status-dot.active { background: currentColor; }
-.presentation-error { max-width: 65ch; margin: 4px 8px 7px; font-size: 12px; line-height: 1.5; color: oklch(0.9 0.06 35); }
+.presentation-error { max-width: 65ch; margin: 4px 8px 8px; font-size: 12px; line-height: 1.5; color: oklch(0.9 0.06 35); }
 @media (max-width: 600px) {
-  .presentation-toolbar { bottom: max(10px, env(safe-area-inset-bottom)); width: max-content; }
+  .presentation-toolbar { bottom: max(12px, env(safe-area-inset-bottom)); }
   .presentation-status { padding-inline: 6px; }
   .presentation-workspace-button { margin-right: 0; }
-  .presentation-control-row button { min-width: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .presentation-toolbar { transition: none; } }
 
-.presentation-navigation { padding: 0 3px; border-radius: var(--button-radius); background: #24342f; }
+.presentation-navigation { padding: 0 4px; border-radius: 8px; background: #24342f; }
 .presentation-control-row > button:has(> span) {
-  padding-inline: 14px;
+  padding-inline: 16px;
   background: var(--studio-mint);
   color: var(--studio-dark);
 }

@@ -50,15 +50,14 @@ export function LandingHero() {
         <div className="landing-hero-copy">
           <h1 id="hero-title">Speak <em>naturally.</em><br />Your slides <em>follow.</em></h1>
           <p className="landing-hero-description">
-            Leave the clicker behind. Focus on your audience and explain the idea in your own words.
-            Prezntly listens for the topic and brings up the right slide.
+            Keep your eyes on the room. Explain an idea in your own words and Prezntly brings up the slide that fits.
           </p>
           <div className="landing-hero-actions">
             <Link href="/login" className="landing-primary-link">
               Start presenting <ArrowUpRight size={18} aria-hidden="true" />
             </Link>
             <button type="button" className="landing-secondary-link" onClick={showDemo} aria-controls="slide-demo">
-              See how it works <Play size={15} fill="currentColor" aria-hidden="true" />
+              Watch the demo <Play size={16} fill="currentColor" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -66,7 +65,7 @@ export function LandingHero() {
           <LandingStage mic={mic} demo={demo} onChange={setDemo} ref={stage} />
         </div>
         <div className="landing-hero-note">
-          <span><Mic size={16} />Mic on only when you choose</span>
+          <span><Mic size={16} />You control the mic</span>
           <span><Files size={16} />PDF, PowerPoint and more</span>
         </div>
       </div>

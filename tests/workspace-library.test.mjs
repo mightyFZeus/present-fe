@@ -331,7 +331,7 @@ test("Cadence preparation follows backend status and disappears on ready or fail
     const markup = html(f);
     if (next === "queued" || next === "processing") {
       assert.match(markup, /deck-preparation-logo/);
-      assert.match(markup, next === "queued" ? /Your deck is in line/ : /Finding the flow/);
+      assert.match(markup, next === "queued" ? /Waiting in queue/ : /Preparing slides/);
       assert.match(markup, /Available when ready/);
       assert.match(markup, /class="saved-open is-disabled" aria-disabled="true"/);
       assert.doesNotMatch(markup, new RegExp(`<a[^>]+href="/workspace/${ID}"`));
@@ -339,6 +339,7 @@ test("Cadence preparation follows backend status and disappears on ready or fail
     } else {
       assert.doesNotMatch(markup, /deck-preparation-logo/);
       assert.match(markup, /saved-cover-title/);
+      assert.doesNotMatch(markup, /PREZNTLY \/ DECK/);
       assert.match(markup, next === "ready" ? /Open presentation/ : /Preparation failed/);
     }
   }

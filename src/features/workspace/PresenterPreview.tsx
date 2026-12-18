@@ -26,6 +26,7 @@ export function PresenterPreview({ deck, slides, controller }: Props) {
     !slides.some((slide) => slide.id === displayed)) return null;
 
   const next = nextPreviewSlide(slides, displayed);
+  const number = next ? slides.indexOf(next) + 1 : null;
   const cue = next ? presenterCue(next) : null;
   const key = next ? `${presentationPath(deck.id)}/slides/${uuid(next.id)}/image` : "";
   const resource = assets[key];
@@ -34,13 +35,13 @@ export function PresenterPreview({ deck, slides, controller }: Props) {
   return <section className="presenter-preview" aria-labelledby="presenter-preview-title">
     <div className="section-heading">
       <h2 id="presenter-preview-title">Next slide</h2>
-      {next && <span>{next.position} / {slides.length}</span>}
+      {next && <span>{number} / {slides.length}</span>}
     </div>
     {next ? <>
       <div className="presenter-preview-image">
         {resource && !imageError ? <Image
           src={resource.url}
-          alt={`Next slide ${next.position}: ${next.title || "Untitled slide"}`}
+          alt={`Next slide ${number}: ${next.title || "Untitled slide"}`}
           fill
           sizes="(max-width: 560px) 100vw, (max-width: 900px) 50vw, 224px"
           unoptimized
@@ -51,8 +52,8 @@ export function PresenterPreview({ deck, slides, controller }: Props) {
           <span>{imageError ? "Preview unavailable" : "Loading preview"}</span>
         </div>}
       </div>
-      <h3 className="presenter-preview-name" title={next.title || `Slide ${next.position}`}>
-        {next.title || `Slide ${next.position}`}
+      <h3 className="presenter-preview-name" title={next.title || `Slide ${number}`}>
+        {next.title || `Slide ${number}`}
       </h3>
       {imageError && <button
         type="button"

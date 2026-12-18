@@ -8,48 +8,8 @@ import { landingSans } from "@/features/landing/landingFont";
 import "@/features/landing/landing.css";
 import "./pricing.css";
 
-export const pricingPlans = [
-  {
-    name: "Free",
-    audience: "First presentations",
-    price: 0,
-    credits: 180,
-    pages: 30,
-    liveMinutes: 30,
-    description: "For trying your first deck.",
-    featured: false,
-  },
-  {
-    name: "Starter",
-    audience: "Regular presenters",
-    price: 7000,
-    credits: 1000,
-    pages: 100,
-    liveMinutes: 180,
-    description: "For a regular presenting schedule.",
-    featured: false,
-  },
-  {
-    name: "Pro",
-    audience: "Small teams",
-    price: 15000,
-    credits: 2400,
-    pages: 300,
-    liveMinutes: 420,
-    description: "For frequent presentations. Invite up to 2 members to present decks you assign.",
-    featured: true,
-  },
-  {
-    name: "Business",
-    audience: "Growing teams",
-    price: 30000,
-    credits: 5200,
-    pages: 700,
-    liveMinutes: 900,
-    description: "For teams with more decks to prepare. Invite up to 5 members to present decks you assign.",
-    featured: false,
-  },
-] as const;
+import { pricingPlans } from "./plans";
+export { pricingPlans } from "./plans";
 
 const customPlan = {
   name: "Custom",
@@ -121,7 +81,7 @@ function PlanLink({ plan, compact = false }: { plan: Plan; compact?: boolean }) 
   const href = custom ? "#comparison-title" : free ? "/login" : `/billing?plan=${plan.name.toLowerCase()}`;
   return <Link
     className="pricing-plan-action"
-    data-variant={compact ? "soft" : free ? "outline" : "mint"}
+    data-variant={compact ? "soft" : plan.featured ? "mint" : "outline"}
     href={href}
   >{custom ? "Compare plans" : free ? "Start free" : <>
     <span className="monthly-only">Choose {plan.name}</span>
@@ -133,7 +93,10 @@ function PlanCard({ plan }: { plan: Plan }) {
   const quoted = plan.name === "Custom";
   const yearly = quoted ? null : yearlyPrice(plan.price);
   return <article className="pricing-plan" data-plan={plan.name} aria-labelledby={`plan-${plan.name}`}>
-    <h2 id={`plan-${plan.name}`} className="plan-tag">{plan.name}</h2>
+    <div className="plan-heading">
+      <h2 id={`plan-${plan.name}`} className="plan-tag">{plan.name}</h2>
+      {plan.featured && <span className="plan-pick">Team pick</span>}
+    </div>
     <p className="plan-audience">{plan.audience}</p>
     <div className="plan-figures">
       <div className="plan-cost">
@@ -151,13 +114,11 @@ function PlanCard({ plan }: { plan: Plan }) {
         <p>{quoted ? "Based on your needs" : "Example per month"}</p>
       </div>
     </div>
+    <div className="plan-allowance">
+      <strong>{quoted ? plan.credits : `${planNumber.format(plan.credits)} credits per month`}</strong>
+      <p>{plan.description}</p>
+    </div>
     <PlanLink plan={plan} />
-    <ul>
-      <li><Check aria-hidden="true" size={16} />{quoted ? plan.credits : `${planNumber.format(plan.credits)} credits per month`}</li>
-      {sharedFeatures.map((feature) => <li key={feature}><Check aria-hidden="true" size={16} />{feature}</li>)}
-    </ul>
-    <p className="pricing-description">{plan.description}</p>
-    {plan.featured && <span className="plan-pick">Team pick</span>}
   </article>;
 }
 
@@ -185,12 +146,18 @@ export function PricingPage() {
             Example usage
           </label>
         </fieldset>
-        <p className="yearly-only annual-note">Yearly prices include the {yearlyDiscount}% discount. Checkout is currently monthly only.</p>
+        <p className="yearly-only annual-note">Yearly totals show the {yearlyDiscount}% discount for comparison. Checkout is currently monthly only.</p>
       </section>
 
       <section className="landing-shell pricing-plans-section" aria-label="Presentation plans">
         <div className="pricing-plans">
           {plans.map((plan) => <PlanCard key={plan.name} plan={plan} />)}
+        </div>
+        <div className="plan-shared">
+          <h3>Every plan includes</h3>
+          <ul>{sharedFeatures.map((feature) => <li key={feature}>
+            <Check size={16} aria-hidden="true" />{feature}
+          </li>)}</ul>
         </div>
         <p className="pricing-launch-note">
           Unused subscription credits expire at the end of each billing cycle. The current trial uses separate credit rates.
@@ -226,7 +193,7 @@ export function PricingPage() {
                 <td>{customPlan.price}</td>
               </tr>
               <tr>
-                <th scope="row">Yearly price ({yearlyDiscount}% off)</th>
+                <th scope="row">Yearly comparison ({yearlyDiscount}% off)</th>
                 {pricingPlans.map((plan) => <td key={plan.name}>{formatPrice(yearlyPrice(plan.price).total)}</td>)}
                 <td>{customPlan.price}</td>
               </tr>
@@ -246,7 +213,7 @@ export function PricingPage() {
               {sharedFeatures.map((feature) => <tr key={feature}>
                 <th scope="row">{feature}</th>
                 {plans.map((plan) => <td key={plan.name}>
-                  <Check size={19} aria-hidden="true" />
+                  <Check size={16} aria-hidden="true" />
                   <span className="pricing-sr-only">Included</span>
                 </td>)}
               </tr>)}

@@ -88,7 +88,7 @@ export function LandingStage({ demo, onChange, ref, mic }: {
   const next = (index + 1) % stageTopics.length;
   const listening = mic.status === "listening";
   const prompt = listening ? stageTopics[next] : topic;
-  const [start, end] = (listening ? prompt.cue : prompt.quote).split(prompt.match);
+  const [start, end] = topic.quote.split(topic.match);
   const playing = status === "playing" && !mic.active;
 
   // Manual playback and voice input never drive the stage at the same time.
@@ -113,7 +113,7 @@ export function LandingStage({ demo, onChange, ref, mic }: {
         aria-label={playing ? "Pause demo" : "Play demo"}>
         {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
       </button>
-      <div key={index} className="demo-wave" data-state={status} aria-hidden="true">
+      <div key={index} className="demo-wave" data-state={listening ? "listening" : status} aria-hidden="true">
         {waveform.map((height, i) => <i key={i} style={{ height }} />)}
       </div>
       {(playing || status === "held") && (
@@ -126,13 +126,13 @@ export function LandingStage({ demo, onChange, ref, mic }: {
       )}
       <DemoMicButton mic={mic} noticeId="stage-mic-notice" />
     </div>
-    <div className="stage-mic-feedback">
+    <div className={mic.active || mic.message ? "stage-mic-feedback" : "sr-only"}>
       <DemoMicNotice mic={mic} noticeId="stage-mic-notice" />
     </div>
     <div aria-live="polite" aria-atomic="true">
       <blockquote key={prompt.title} className="landing-stage-quote">
         {listening && <span className="stage-cue">Say this for slide {next + 1}</span>}
-        “{start}<mark>{prompt.match}</mark>{end}”
+        “{listening ? <mark>{prompt.cue}</mark> : <>{start}<mark>{topic.match}</mark>{end}</>}”
       </blockquote>
     </div>
     <div className="demo-screen">

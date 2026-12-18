@@ -28,6 +28,7 @@ import {
   useGetBillingSubscriptionQuery,
   useStartCheckoutMutation,
 } from "./billingApi";
+import { pricingPlans } from "@/features/pricing/plans";
 import { CreditTopUpCheckout } from "./CreditTopUpCheckout";
 import "@/features/auth/auth.css";
 import "@/features/landing/landing.css";
@@ -36,12 +37,8 @@ import "@/features/pricing/pricing.css";
 const numbers = new Intl.NumberFormat("en-NG", { maximumFractionDigits: 2 });
 const dates = new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeZone: "Africa/Lagos" });
 
-function PaymentStatus({ reference }: { reference: string }) {
+function PaymentStatus({ reference, finished }: { reference: string; finished: boolean }) {
   const router = useRouter();
-  const prior = billingApi.endpoints.getBillingPayment.useQueryState(reference);
-  // Paystack can confirm a late payment after a checkout is replaced.
-  const finished = prior.currentData?.status === "paid" ||
-    prior.currentData?.status === "review_required";
   const payment = useGetBillingPaymentQuery(reference, { pollingInterval: finished ? 0 : 4_000 });
   const status = payment.currentData?.status;
   const scope = payment.currentData?.workspaceId ?? "";
@@ -140,6 +137,13 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   const currentReview = upgrade && review?.generation === auth.generation && review.scope === scope &&
     review.quote.plan === plan && review.quote.fromPlan === activePlan ? review : undefined;
   const reference = explicitReference ?? current?.pendingReference;
+  const payment = billingApi.endpoints.getBillingPayment.useQueryState(
+    owner && returning && isBillingReference(reference) ? reference : skipToken,
+  );
+  // A replaced checkout can still receive a late confirmation from Paystack.
+  const finished = payment.currentData?.status === "paid" || payment.currentData?.status === "review_required";
+  const workspace = owner ? workspaceHref(payment.currentData?.workspaceId ?? scope) : undefined;
+  const monthly = plan && pricingPlans.find((entry) => entry.name === plans[plan]);
   const title = returning ? "Payment status" : topUp ? "Add credits" : scope ? "Workspace billing" : "Billing";
 
   async function openCheckout() {
@@ -181,7 +185,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
   }
 
   return <div className={`present-landing pricing-page billing-page ${landingSans.variable}`}>
-    <LandingHeader />
+    <LandingHeader workspace={workspace} />
     <main className="landing-shell billing-main" aria-labelledby="billing-title">
       <div className="billing-intro">
         <h1 id="billing-title">{title}</h1>
@@ -193,6 +197,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
         {status === "restoring" && <p role="status">Loading your account…</p>}
         {status === "unauthenticated" && <section className="auth-page billing-sign-in">
           <div>
+            {!topUp && !returning && monthly && <p className="billing-plan-name">{monthly.name} plan</p>}
             <p>{returning ? "Sign in to see your payment status." : "Sign in to continue to checkout."}</p>
             <GoogleSignIn />
             <PasswordSignIn />
@@ -200,29 +205,36 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
         </section>}
         {status === "authenticated" && !validScope && <p role="alert">Choose a valid workspace.</p>}
         {status === "authenticated" && returning && isBillingReference(reference) &&
-          <PaymentStatus reference={reference} />}
+          <PaymentStatus reference={reference} finished={finished} />}
         {status === "authenticated" && returning && !isBillingReference(reference) &&
           <p role="alert">The payment reference is missing or invalid.</p>}
         {owner && topUp && (!scope || (current && !subscription.isError)) && <CreditTopUpCheckout workspaceId={scope} />}
         {owner && !returning && subscription.isError &&
           <p role="alert">{scope ? "You need workspace billing access to continue." : "We could not load your subscription."}</p>}
-        {owner && scope && !returning && !current && subscription.isFetching && <p role="status">Opening workspace billing…</p>}
+        {owner && (!topUp || scope) && !returning && !current && subscription.isFetching && <p role="status">Loading your plan…</p>}
         {owner && !returning && !topUp && current && !subscription.isError && <div>
           {scope && <p><Link href={workspaceBillingHref(scope, { topUp: "1" })}>Add workspace credits</Link></p>}
-          {current.plan && <p className="billing-plan-name">{plans[current.plan]} plan · {current.status}</p>}
+          <p className="billing-plan-name">{currentPlanName(current)} plan</p>
+          {current.plan && current.status === "pending" && <p>Payment pending for {plans[current.plan]}.</p>}
+          {current.plan && current.status === "expired" && <p>Your previous plan was {plans[current.plan]}.</p>}
           {current.periodStart && <p>Cycle started {dates.format(new Date(current.periodStart))}.</p>}
-          {current.periodEnd && <p>Next payment due {dates.format(new Date(current.periodEnd))}.</p>}
+          {current.periodEnd && <p>
+            {current.status === "expired" ? "Cycle ended" : "Next payment due"} {dates.format(new Date(current.periodEnd))}.
+          </p>}
           {current.status === "active" &&
             <p>{numbers.format(current.remainingCredits)} subscription credits remaining</p>}
           {current.pendingReference && <p><Link href={`/billing/return?reference=${current.pendingReference}`}>
             View pending payment
           </Link></p>}
+          {monthly && current.status !== "active" && <p className="billing-amount">
+            {monthly.name} · ₦{numbers.format(monthly.price)} per month
+          </p>}
           {plan && current.status !== "active" &&
             <button className="pricing-plan-action" type="button" onClick={() => void openCheckout()}
               disabled={checkout.isLoading}>
               {checkout.isLoading ? "Opening Paystack…" : `Pay for ${plans[plan]}`}
             </button>}
-          {!upgrade && upgradeOptions.length > 0 && <p>
+          {!upgrade && upgradeOptions.length > 0 && <p className="billing-upgrades">
             {upgradeOptions.map((target) => <Link className="pricing-plan-action"
               href={workspaceBillingHref(scope, { plan: target })} key={target}>
               Upgrade to {plans[target]}
@@ -243,6 +255,6 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
         </Link></p>}
       </div>
     </main>
-    <LandingFooter compact />
+    <LandingFooter compact workspace={workspace} />
   </div>;
 }

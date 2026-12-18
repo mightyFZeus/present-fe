@@ -32,6 +32,10 @@ function displayAmount(value: number) {
   return value > 0 && value < 0.01 ? `< ${amount.format(0.01)}` : amount.format(value);
 }
 
+function usageLabel(value: number) {
+  return `${displayAmount(value)} ${value === 1 ? "credit" : "credits"} used`;
+}
+
 function total(day: CreditUsageDay) {
   return day.liveAudio + day.preparation + day.aiRequests;
 }
@@ -69,9 +73,11 @@ function UsageBars({ days, peak, trackingAvailable }: {
   return <>
     <div className="credit-usage-plot">
       <div className="credit-usage-axis" aria-hidden="true">
-        <span>{axisAmount.format(scale)}</span>
-        <span>{axisAmount.format(scale / 2)}</span>
-        <span>0</span>
+        {trackingAvailable && <>
+          <span>{axisAmount.format(scale)}</span>
+          <span>{axisAmount.format(scale / 2)}</span>
+          <span>0</span>
+        </>}
       </div>
       <div className="credit-usage-scroll">
         <div className="credit-usage-graph" style={{ minWidth: days.length * 32 }}>
@@ -85,7 +91,7 @@ function UsageBars({ days, peak, trackingAvailable }: {
                   type="button"
                   className="credit-usage-day"
                   aria-label={trackingAvailable
-                    ? `${dateLabel.format(date)}, ${displayAmount(used)} credits used`
+                    ? `${dateLabel.format(date)}, ${usageLabel(used)}`
                     : dateLabel.format(date)}
                   aria-pressed={trackingAvailable ? selected.date === day.date : undefined}
                   disabled={!trackingAvailable}
@@ -111,7 +117,7 @@ function UsageBars({ days, peak, trackingAvailable }: {
       </div>
     </div>
     {trackingAvailable && <div className="credit-usage-breakdown" aria-live="polite">
-      <h3>{dateLabel.format(chosen)}</h3>
+      <h3>{dateLabel.format(chosen)} <span>{usageLabel(total(selected))}</span></h3>
       <dl>
         {categories.map(({ key, label }) => <div key={key}>
           <dt><span className="credit-usage-key" data-usage-kind={key} aria-hidden="true" />{label}</dt>
@@ -219,15 +225,15 @@ export function CreditUsageChart({ owner }: { owner: string }) {
     {error && <p className="credit-usage-error" id={filterHelp} role="alert">{error}</p>}
     {isError ? <p className="credit-usage-error" role="alert">We could not load your credit usage.</p> :
       !days ? <p className="credit-usage-message" role="status">Loading credit usage…</p> : <>
+        {trackingUnavailable && <p className="credit-usage-message" role="status">
+          Credit tracking is unavailable for this account.
+        </p>}
         <UsageBars
           key={days[0].date + ":" + days.length}
           days={days}
           peak={peak}
           trackingAvailable={!trackingUnavailable}
         />
-        {trackingUnavailable && <p className="credit-usage-message">
-          Credit tracking is unavailable for this account.
-        </p>}
       </>}
   </section>;
 }
