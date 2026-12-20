@@ -8,6 +8,7 @@ import { request } from "@/lib/api/request";
 import { invalidResponse, presentationPath, unwrapData, uuid } from "@/lib/api/responseHelpers";
 import { assetLoaded, assetRemoved } from "./assetsSlice";
 import { presentationsApi } from "./presentationsApi";
+import { sendDocument } from "./sourceUpload";
 import { documentError } from "./documentFormats";
 import type { AssetResource, Presentation } from "./presentationTypes";
 
@@ -19,18 +20,10 @@ const uploadRequest = createAsyncThunk<
   if (!file || error) {
     return context.rejectWithValue({ status: 400, message: error || "Choose a file to upload." });
   }
-  const data = new FormData();
-  data.append("document", file);
-  if (memberIds) data.append("memberIds", JSON.stringify(memberIds));
-  // The browser/Axios sets multipart Content-Type and its boundary.
-  const result = await request({
-    url: "/v1/presentations",
-    method: "POST",
-    data,
-    timeoutMs: 110_000,
-    measureUpload: true,
-    workspaceId,
-  }, context);
+  const result = await sendDocument(file, memberIds, workspaceId, context);
+  if (!context.extra.isCurrent(result.meta.generation) || context.signal.aborted) {
+    return context.rejectWithValue({ status: "CANCELLED", message: "The upload was cancelled." });
+  }
   if (result.error) return context.rejectWithValue(result.error);
   const presentation = unwrapData<Presentation>(result.data);
   if (!presentation) return context.rejectWithValue(invalidResponse());

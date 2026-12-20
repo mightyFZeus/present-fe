@@ -41,7 +41,8 @@ function fixture(t, handler = () => ({ data: { status: "ok" } }), options = {}) 
   const calls = [];
   const client = axios.create({ adapter: async (config) => {
     calls.push(config);
-    const result = config.url === "/v1/users/auth/logout" ? { data: { signedOut: true } } : await handler(config);
+    const result = config.url === "/v1/presentations/uploads" ? { data: { mode: "multipart" } }
+      : config.url === "/v1/users/auth/logout" ? { data: { signedOut: true } } : await handler(config);
     const response = { status: 200, statusText: "OK", headers: {}, config, data: result };
     if (result?.httpError) {
       response.status = result.httpError; response.data = result.body;
@@ -88,7 +89,7 @@ test("presentation paths, per-request Bearer, AI timeouts and multipart document
   await store.dispatch(presentationsApi.endpoints.proposePresentation.initiate({ presentationId: ID, transcript: "topic", snapshot }));
   const upload = await uploadPresentation(store, new File(["%PDF sample"], "deck.pdf", { type: "application/pdf" }));
   assert.equal(upload.meta.arg.uploadId.startsWith("upload-"), true);
-  assert.deepEqual(calls.slice(1).map((call) => call.url), [`/v1/presentations/${ID}`, `/v1/presentations/${ID}/slides`, `/v1/presentations/${ID}/retrieve`, `/v1/presentations/${ID}/propose`, "/v1/presentations"]);
+  assert.deepEqual(calls.slice(1).map((call) => call.url), [`/v1/presentations/${ID}`, `/v1/presentations/${ID}/slides`, `/v1/presentations/${ID}/retrieve`, `/v1/presentations/${ID}/propose`, "/v1/presentations/uploads", "/v1/presentations"]);
   for (const call of calls.slice(1)) assert.equal(call.headers.get("Authorization"), `Bearer ${accessToken}`);
   assert.equal(calls[1].timeout, 15_000);
   assert.equal(calls[3].timeout, 185_000); assert.equal(calls[4].timeout, 185_000);

@@ -50,7 +50,8 @@ function fixture(t, handler = (config) => reply(config.responseType === "blob" ?
   const calls = [];
   const client = axios.create({ adapter: async (config) => {
     calls.push(config);
-    const result = await handler(config);
+    const result = config.url === "/v1/presentations/uploads"
+      ? reply({ data: { mode: "multipart" } }) : await handler(config);
     const response = { status: result.status ?? 200, data: result.data, headers: {}, statusText: "Test", config };
     if (response.status >= 400) throw new axios.AxiosError("Failed", "ERR_BAD_RESPONSE", config, undefined, response);
     return response;
@@ -297,7 +298,7 @@ test("upload handoff routes only accepted current success, never failures or lat
     const controller = new WorkspaceController(f.store); controller.attach();
     t.after(() => controller.detach());
     const control = uploadControl(f, controller, (id) => paths.push(presentationHref(id)));
-    control.choose(); await until(() => f.calls.length === 1);
+    control.choose(); await until(() => f.calls.length === 2);
     if (reason === "cancel") controller.cancelUpload();
     if (reason === "unmount") { control.unmount(); controller.detach(true); }
     if (reason === "account") { f.store.dispatch(sessionCleared()); authenticate(f.store, B); }
@@ -344,7 +345,7 @@ test("library upload stays in the library while the accepted deck prepares", asy
   control.choose();
   await until(() => f.store.getState().workspace.upload.status !== "uploading");
   assert.equal(f.store.getState().workspace.deck.id, A);
-  assert.equal(f.calls.length, 1, "only the upload request runs, without presenter data requests");
+  assert.deepEqual(f.calls.map((call) => call.url), ["/v1/presentations/uploads", "/v1/presentations"]);
 });
 
 
@@ -460,7 +461,9 @@ test("shared upload carries the selected member IDs and workspace header", async
   t.after(() => { globalThis.window = previous; });
   await controller.upload(new File(["%PDF"], "Fictional.pdf", { type: "application/pdf" }), [B]);
   assert.equal(f.calls[0].headers.get("X-Workspace-ID"), A);
-  assert.equal(f.calls[0].data.get("memberIds"), JSON.stringify([B]));
+  assert.deepEqual(JSON.parse(f.calls[0].data).memberIds, [B]);
+  assert.equal(f.calls[1].headers.get("X-Workspace-ID"), A);
+  assert.equal(f.calls[1].data.get("memberIds"), JSON.stringify([B]));
 });
 
 

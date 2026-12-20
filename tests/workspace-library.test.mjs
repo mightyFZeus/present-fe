@@ -54,11 +54,12 @@ function authenticate(store, id = ID) {
     user: { id, firstName: "Test", lastName: "Presenter", createdAt: OLD, updatedAt: OLD },
   }));
 }
-function fixture(t, handler) {
+function fixture(t, handler, direct = false) {
   const calls = [];
   const client = axios.create({ adapter: async (config) => {
     calls.push(config);
-    const value = await handler(config);
+    const value = !direct && config.url === "/v1/presentations/uploads"
+      ? reply({ data: { mode: "multipart" } }) : await handler(config);
     const response = { status: value.status ?? 200, statusText: "Test", headers: {}, config, data: value.data };
     if (response.status >= 400) {
       throw new axios.AxiosError("Request failed", "ERR_BAD_RESPONSE", config, undefined, response);
@@ -407,7 +408,7 @@ test("the chooser and upload action accept the same ten document formats", async
     const result = await uploadPresentation(f.store, file, [OTHER], OTHER).unwrap();
     assert.equal(result.format, format);
   }
-  assert.equal(f.calls.length, formats.length);
+  assert.equal(f.calls.length, 2 * formats.length);
 });
 
 test("30 MB is a file limit and invalid uploads never reach the API", async (t) => {
@@ -423,7 +424,7 @@ test("30 MB is a file limit and invalid uploads never reach the API", async (t) 
     const result = await uploadPresentation(f.store, file);
     assert.equal(result.meta.requestStatus, "rejected");
   }
-  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls.length, 2);
 });
 
 test("the workspace shows document limits and exposes zoom for a ready Word page", (t) => {
@@ -447,4 +448,79 @@ test("the workspace shows document limits and exposes zoom for a ready Word page
   const stage = render(SlideStage, { slides, deck: document });
   assert.match(stage, /aria-label="Zoom preview"/);
   assert.match(stage, /aria-pressed="false"/);
+});
+
+const reservePath = "/v1/presentations/uploads";
+const uploadURL = "https://s3.los.brimble.io/private/presentations/" + ID +
+  "/direct/source/" + "a".repeat(64) + "?X-Amz-Signature=temporary";
+const grant = { mode: "direct", uploadId: ID, url: uploadURL, contentType: "application/pdf" };
+
+test("a direct upload sends only file bytes to storage and queues once in the same workspace", async (t) => {
+  const log = t.mock.method(console, "info", () => {});
+  const file = new File(["%PDF-1.7"], "private.pdf");
+  const f = fixture(t, (config) => {
+    if (config.url === reservePath) return reply({ data: grant });
+    if (config.url === uploadURL) {
+      config.onUploadProgress({ loaded: file.size, total: file.size });
+      return reply("");
+    }
+    return reply({ data: { ...deck(), status: "queued" } }, 202);
+  }, true);
+  const result = await uploadPresentation(f.store, file, [SLIDE], OTHER);
+  assert.equal(result.payload.id, ID);
+  assert.deepEqual(f.calls.map((r) => r.url), [reservePath, uploadURL, reservePath + "/" + ID + "/complete"]);
+  const [start, put, complete] = f.calls;
+  for (const call of [start, complete]) {
+    assert.equal(call.headers.get("X-Workspace-ID"), OTHER);
+    assert.match(call.headers.get("Authorization"), /^Bearer /);
+    assert.deepEqual(JSON.parse(call.data), { filename: file.name, size: file.size, memberIds: [SLIDE] });
+  }
+  assert.equal(put.method, "put");
+  assert.equal(put.data, file);
+  assert.equal(put.headers.get("Authorization"), undefined);
+  assert.equal(put.headers.get("X-Workspace-ID"), undefined);
+  assert.equal(put.headers.get("If-None-Match"), "*");
+  assert.equal(put.headers.get("Content-Type"), "application/pdf");
+  assert.equal(put.withCredentials, false);
+  assert.equal(put.withXSRFToken, false);
+  assert.equal(log.mock.calls[0].arguments[1].presentationId, ID);
+  assert.doesNotMatch(JSON.stringify([result, f.store.getState(), log.mock.calls.map((c) => c.arguments)]), /X-Amz-Signature/);
+});
+
+test("only pre-completion transfer failures allow a multipart fallback", async (t) => {
+  for (const failure of ["oldAPI", "permission", "malformed", "transfer", "completion"]) {
+    const f = fixture(t, (config) => {
+      if (config.url === reservePath) {
+        if (failure === "oldAPI") return reply({}, 404);
+        if (failure === "permission") return reply({}, 403);
+        if (failure === "malformed") return reply({ data: { ...grant, url: "https://example.org" } });
+        return reply({ data: grant });
+      }
+      if (config.url === uploadURL) {
+        if (failure === "transfer") throw new Error(uploadURL);
+        return reply("");
+      }
+      if (config.url.endsWith("/complete")) throw new Error("Lost response");
+      return reply({ data: deck() }, 202);
+    }, true);
+    const result = await uploadPresentation(f.store, new File(["%PDF-"], "report.pdf"));
+    const fallback = ["oldAPI", "transfer"].includes(failure);
+    assert.equal(result.meta.requestStatus, fallback ? "fulfilled" : "rejected", failure);
+    assert.equal(f.calls.filter((r) => r.data instanceof FormData).length, Number(fallback));
+    assert.equal(f.calls.some((r) => r.url.startsWith("https://example.org")), false);
+    assert.doesNotMatch(JSON.stringify(result), /X-Amz-Signature/);
+  }
+});
+
+test("ending a session during the PUT cancels storage and prevents completion and fallback", async (t) => {
+  const pending = deferred();
+  const f = fixture(t, (config) => config.url === reservePath ? reply({ data: grant }) : pending.promise, true);
+  const task = uploadPresentation(f.store, new File(["%PDF-"], "report.pdf"));
+  await until(() => f.calls.length === 2);
+  f.store.dispatch(sessionCleared({ reason: "Signed out" }));
+  authenticate(f.store, OTHER);
+  pending.resolve(reply(""));
+  assert.equal((await task).meta.requestStatus, "rejected");
+  assert.equal(f.calls[1].signal.aborted, true);
+  assert.equal(f.calls.length, 2);
 });
