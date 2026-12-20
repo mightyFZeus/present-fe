@@ -611,3 +611,59 @@ test("parallel grants are scoped, cancel with logout and never retry a lost comp
     assert.equal(f.calls.length, { old: 4, malformed: 1, logout: 5, ambiguous: 6 }[mode]);
   }
 });
+
+test("a large PDF still uploads in parallel without AbortSignal.any", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+  t.after(() => { if (original) Object.defineProperty(AbortSignal, "any", original); });
+  Reflect.deleteProperty(AbortSignal, "any");
+  assert.equal(typeof AbortSignal.any, "undefined");
+  t.mock.method(console, "info", () => {});
+  const gate = deferred();
+  const f = fixture(t, async (config) => {
+    if (config.url === reservePath + "/parts") return reply({ data: partGrant });
+    if (partURLs.includes(config.url)) {
+      await gate.promise;
+      return reply("");
+    }
+    return reply({ data: deck() }, 202);
+  }, true);
+  const task = uploadPresentation(f.store, largePDF);
+  await until(() => f.calls.length > 0);
+  assert.equal(f.calls[0].url, reservePath + "/parts");
+  await until(() => f.calls.length === 5);
+  assert.deepEqual(f.calls.slice(1).map((call) => call.url), partURLs);
+  gate.resolve();
+  assert.equal((await task).meta.requestStatus, "fulfilled");
+  assert.equal(f.calls.length, 6);
+  assert.equal(f.calls.at(-1).url, reservePath + "/" + ID + "/complete");
+});
+
+test("a failed part aborts sibling transfers before a single-file fallback", async (t) => {
+  t.mock.method(console, "info", () => {});
+  const stopped = [];
+  const f = fixture(t, async (config) => {
+    if (config.url === reservePath + "/parts") return reply({ data: partGrant });
+    const index = partURLs.indexOf(config.url);
+    if (index === 0) return reply({}, 403);
+    if (index > 0) {
+      await new Promise((resolve) => config.signal.addEventListener("abort", resolve, { once: true }));
+      stopped.push(index);
+      return reply("");
+    }
+    if (config.url === reservePath) {
+      assert.deepEqual(stopped.sort(), [1, 2, 3]);
+      return reply({ data: grant });
+    }
+    if (config.url === uploadURL) {
+      assert.equal(config.signal.aborted, false);
+      return reply("");
+    }
+    return reply({ data: deck() }, 202);
+  }, true);
+  const result = await uploadPresentation(f.store, largePDF);
+  assert.equal(result.meta.requestStatus, "fulfilled");
+  assert.deepEqual(f.calls.map((c) => c.url), [
+    reservePath + "/parts", ...partURLs, reservePath, uploadURL, reservePath + "/" + ID + "/complete",
+  ]);
+  assert.equal(JSON.parse(f.calls.at(-1).data).partId, undefined);
+});

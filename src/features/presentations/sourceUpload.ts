@@ -50,15 +50,15 @@ async function putParts(
   file: File, plan: NonNullable<ReturnType<typeof partPlan>>,
   runtime: ApiRuntime, signal: AbortSignal, timer: ReturnType<typeof startUploadTimer>,
 ) {
-  const stop = new AbortController();
-  const combined = AbortSignal.any([signal, stop.signal]);
+  // Cancel siblings without canceling the parent upload or its fallback.
+  const scope = runtime.requestSignal(signal);
   const sent = new Map<number, number>();
   const jobs = plan.urls.map(async (url, index) => {
     const part = file.slice(index * plan.width, (index + 1) * plan.width, "application/pdf");
     for (let attempt = 0; ; attempt++) {
       try {
         const response = await runtime.client.request({
-          method: "PUT", url, data: part, signal: combined, timeout: 120_000,
+          method: "PUT", url, data: part, signal: scope.signal, timeout: 120_000,
           headers: { "Content-Type": "application/pdf" }, responseType: "text",
           withCredentials: false, withXSRFToken: false,
           onUploadProgress(event) {
@@ -71,7 +71,7 @@ async function putParts(
         return response.headers.etag;
       } catch (error) {
         const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-        if (combined.aborted || attempt || !axios.isAxiosError(error) ||
+        if (scope.signal.aborted || attempt || !axios.isAxiosError(error) ||
             (status && status < 500 && status !== 408 && status !== 429)) throw error;
         sent.delete(index);
         await new Promise((resolve) => setTimeout(resolve, 250));
@@ -85,9 +85,11 @@ async function putParts(
     return tags.every((tag) => typeof tag === "string" && tag.length > 0 && tag.length <= 256)
       ? tags : [];
   } catch {
-    stop.abort();
+    scope.abort();
     await Promise.allSettled(jobs);
     return null;
+  } finally {
+    scope.release();
   }
 }
 
@@ -132,7 +134,7 @@ export async function sendDocument(
     return result;
   };
 
-  if (typeof AbortSignal.any === "function" && file.size >= 10 * 1024 ** 2 && /\.pdf$/i.test(file.name)) {
+  if (file.size >= 10 * 1024 ** 2 && /\.pdf$/i.test(file.name)) {
     const reservation = await request({
       url: uploads + "/parts", method: "POST", data, workspaceId, timeoutMs: 18_000,
     }, context);
@@ -144,13 +146,7 @@ export async function sendDocument(
       if (isRecord(grant) && grant.mode === "multipart") return multipart();
       const plan = partPlan(grant, file.size);
       if (!plan) return { error: invalidResponse(), meta };
-      const scope = extra.requestSignal(signal);
-      let tags;
-      try {
-        tags = await putParts(file, plan, extra, scope.signal, timer);
-      } finally {
-        scope.release();
-      }
+      const tags = await putParts(file, plan, extra, signal, timer);
       if (interrupted()) return cancelled;
       if (tags) return complete(plan.uploadId, { partId: plan.partId, partTags: tags });
       // No completion call ran. A fresh one-piece upload cannot duplicate the deck.

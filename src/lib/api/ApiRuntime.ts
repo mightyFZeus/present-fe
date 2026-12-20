@@ -68,6 +68,7 @@ export class ApiRuntime {
     }
     return {
       signal: controller.signal,
+      abort,
       release: () => {
         for (const source of signals) source.removeEventListener("abort", abort);
       },
