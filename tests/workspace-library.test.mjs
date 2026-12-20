@@ -392,6 +392,26 @@ test("Cadence preparation follows backend status and disappears on ready or fail
   }
 });
 
+test("failed decks keep worker instructions out of the library and slide preview", async (t) => {
+  const { SlideStage } = load("../src/features/workspace/SlideStage.tsx");
+  const failed = { ...deck(), status: "failed", error: "" };
+  const f = fixture(t, () => reply({ data: page({ ...failed }) }));
+  for (const [error, expected] of [
+    ["preparation failed; check worker configuration and upload a valid file", /Please try uploading your presentation again later/],
+    ["not enough Prezntly credits", /not enough Prezntly credits/],
+    ["this document is too long. Choose a file with up to 50 pages or slides", /up to 50 pages or slides/],
+  ]) {
+    failed.error = error;
+    await list(f.store, { forceRefetch: true }).unwrap();
+    const preview = renderToStaticMarkup(React.createElement(Provider, { store: f.store },
+      React.createElement(SlideStage, { controller: f.controller, deck: failed, slides: [] })));
+    for (const markup of [html(f), preview]) {
+      assert.doesNotMatch(markup, /worker configuration|upload a valid file/i);
+      assert.match(markup, expected);
+    }
+  }
+});
+
 test("the chooser and upload action accept the same ten document formats", async (t) => {
   const { acceptedDocuments, documentTitle } = load("../src/features/presentations/documentFormats.ts");
   const formats = ["pdf", "pptx", "ppt", "odp", "docx", "doc", "odt", "rtf", "txt", "md"];

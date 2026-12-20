@@ -5,6 +5,14 @@ export type SavedPresentationChange = { deleted: true } | { filename: string; up
 export type SavedPresentationChanges = Record<string, SavedPresentationChange>;
 type Label = Pick<PresentationSummary, "filename" | "updatedAt">;
 
+// Keep the API value intact for credit notices, including on previously saved decks.
+export function preparationMessage(error?: string) {
+  if (!error || /check worker configuration|^preparation failed after three attempts$/i.test(error)) {
+    return "Please try uploading your presentation again later.";
+  }
+  return error;
+}
+
 // PostgreSQL timestamps may carry precision beyond Date's milliseconds.
 export function labelIsAtLeastAsNew(candidate: string, current: string) {
   const difference = Date.parse(candidate) - Date.parse(current);

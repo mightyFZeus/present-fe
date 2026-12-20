@@ -5,6 +5,7 @@ import { FileImage, FileText, Presentation, RotateCcw, ZoomIn, ZoomOut } from "l
 import { useAppSelector } from "@/store/hooks";
 import { presentationPath, uuid } from "@/lib/api/responseHelpers";
 import type { Presentation as Deck, PresentationSlide } from "@/features/presentations/presentationTypes";
+import { preparationMessage } from "./libraryHelpers";
 import type { WorkspaceController } from "./WorkspaceController";
 interface Props { deck?: Deck; slides: PresentationSlide[]; loading: boolean; error: boolean; retry(): void; controller: WorkspaceController }
 export function SlideStage({ deck, slides, loading, error, retry, controller }: Props) {
@@ -39,7 +40,7 @@ export function SlideStage({ deck, slides, loading, error, retry, controller }: 
       </div> : <div className="stage-empty" role={preparing || loading ? "status" : undefined}>
         {preparing ? <FileText size={38} strokeWidth={1.2} aria-hidden="true" /> : imageError ? <FileImage size={38} strokeWidth={1.2} aria-hidden="true" /> : <Presentation size={42} strokeWidth={1.2} aria-hidden="true" />}
         <h2>{deck?.status === "failed" ? "This deck needs another try" : error ? "Presentation unavailable" : preparing ? deck.status === "queued" ? "Your deck is in the queue" : "Preparing your slides" : loading || (slide && !imageError) ? "Loading your slides" : imageError ? "This slide could not load" : "Your slide stage"}</h2>
-        <p>{deck?.status === "failed" ? deck.error || "Preparation failed. Choose another file to try again." : error ? "Check the connection, then try again." : preparing ? "Reading your deck and preparing the context for following." : loading || (slide && !imageError) ? "The slide preview will appear here." : imageError ? "You can retry this preview or choose another slide." : "Use Back to workspace to choose a presentation."}</p>
+        <p>{deck?.status === "failed" ? preparationMessage(deck.error) : error ? "Check the connection, then try again." : preparing ? "Reading your deck and preparing the context for following." : loading || (slide && !imageError) ? "The slide preview will appear here." : imageError ? "You can retry this preview or choose another slide." : "Use Back to workspace to choose a presentation."}</p>
         {(error || imageError) && <button className="button stage-retry" onClick={() => imageError && slide && w.deck ? controller.assets.retry(w.deck.id, slide.id, w.deckIntent) : retry()}><RotateCcw size={15} aria-hidden="true" /> Try again</button>}
       </div>}
     </div>

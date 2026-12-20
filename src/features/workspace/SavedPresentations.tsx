@@ -8,7 +8,7 @@ import { documentTitle } from "@/features/presentations/documentFormats";
 import type { PresentationSummary } from "@/features/presentations/presentationTypes";
 import { useAppSelector, useAppStore } from "@/store/hooks";
 import { usePreparationCreditNotice } from "@/features/credits/useCreditNotices";
-import { visibleSavedPresentations } from "./libraryHelpers";
+import { preparationMessage, visibleSavedPresentations } from "./libraryHelpers";
 import { workspaceHref } from "./workspaceScope";
 import type { WorkspaceMember } from "./workspacesApi";
 import { DeckAssignments } from "./DeckAssignments";
@@ -264,7 +264,7 @@ function SavedPresentationCard({
       {mode === "assign" && members && <DeckAssignments id={presentation.id} scope={scope} members={members} />}
       {presentation.canPresent === false && <p className="supporting">Preview only</p>}
       {activeMutation && <p className="saved-pending" role="status">{activeMutation.kind === "rename" ? "Saving name…" : "Deleting presentation…"}</p>}
-      {presentation.status === "failed" && presentation.error && <p className="saved-preparation-error">{presentation.error}</p>}
+      {presentation.status === "failed" && presentation.error && <p className="saved-preparation-error">{preparationMessage(presentation.error)}</p>}
     </>}
     {error && <p id={`${label}-error`} className="error-text" role="alert">{error}</p>}
   </li>;
