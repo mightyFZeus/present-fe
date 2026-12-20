@@ -1,5 +1,6 @@
 import type { Method } from "axios";
 import type { AuthState } from "@/features/auth/authSlice";
+import type { BrowserUploadTiming } from "./uploadTiming";
 
 export interface ApiError {
   status: number | "NETWORK_ERROR" | "CANCELLED" | "CONFIGURATION_ERROR" |
@@ -13,6 +14,8 @@ export interface AxiosQueryArgs {
   data?: unknown;
   authenticated?: boolean;
   workspaceId?: string;
+  measureUpload?: boolean;
+  reportUpload?: boolean;
   /** Only the fixed browser-auth endpoints may include cookies. */
   cookieSession?: boolean;
   timeoutMs?: number;
@@ -21,7 +24,7 @@ export interface AxiosQueryArgs {
   expectNoContent?: boolean;
 }
 
-export interface RequestMeta { generation: number; status?: number }
+export interface RequestMeta { generation: number; status?: number; uploadTiming?: BrowserUploadTiming }
 export type ApiResult =
   | { data: unknown; error?: undefined; meta: RequestMeta }
   | { error: ApiError; data?: undefined; meta: RequestMeta };

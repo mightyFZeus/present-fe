@@ -1,5 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { currentWorkspaceId } from "@/features/workspace/workspaceScope";
+import { isPresentationId } from "@/features/workspace/libraryHelpers";
 import type { AppStore } from "@/store/store";
 import type { ApiThunkConfig } from "@/lib/api/thunkTypes";
 import { creditPreparationsObserved } from "@/features/credits/creditNoticeSlice";
@@ -27,11 +28,21 @@ const uploadRequest = createAsyncThunk<
     method: "POST",
     data,
     timeoutMs: 110_000,
+    measureUpload: true,
     workspaceId,
   }, context);
   if (result.error) return context.rejectWithValue(result.error);
   const presentation = unwrapData<Presentation>(result.data);
   if (!presentation) return context.rejectWithValue(invalidResponse());
+  const timing = result.meta.uploadTiming;
+  if (result.meta.status === 202 && timing && isPresentationId(presentation.id) &&
+      context.extra.isCurrent(result.meta.generation) && !context.signal.aborted) {
+    console.info("presentation browser upload timing", {
+      presentationId: presentation.id, sourceBytes: file.size, ...timing,
+    });
+    // The library refresh below sends the report without another request.
+    context.extra.rememberUpload(workspaceId, presentation.id, timing);
+  }
   const actor = context.extra.auth().user?.id;
   if (!workspaceId || workspaceId === actor) context.dispatch(creditPreparationsObserved([presentation]));
   context.dispatch(presentationsApi.util.invalidateTags([{ type: "Presentations", id: "LIST" }]));

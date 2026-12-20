@@ -2,6 +2,7 @@ import type { AxiosInstance } from "axios";
 import type { AuthState } from "@/features/auth/authSlice";
 import type { LiveHandle } from "@/features/live/liveTypes";
 import { axiosClient, getApiOrigin } from "./axiosClient";
+import type { BrowserUploadTiming } from "./uploadTiming";
 
 export interface RuntimeOptions {
   client?: AxiosInstance;
@@ -21,6 +22,7 @@ export class ApiRuntime {
   private nextHandle = 0;
   private credentials = new Map<string, string>();
   private files = new Map<string, File>();
+  private uploadReports = new Map<string, { header: string; at: number }>();
   private urls = new Map<string, string>();
   live?: LiveHandle;
   notifySignOut?: () => void;
@@ -93,6 +95,17 @@ export class ApiRuntime {
     return file;
   }
 
+  rememberUpload(workspace: string, id: string, timing: BrowserUploadTiming) {
+    const header = [id, timing.browserSendMs ?? "-", timing.browserTotalMs].join(",");
+    this.uploadReports.set(workspace, { header, at: performance.now() });
+  }
+
+  takeUploadReport(workspace: string) {
+    const report = this.uploadReports.get(workspace);
+    this.uploadReports.delete(workspace);
+    if (report && performance.now() - report.at < 60_000) return report.header;
+  }
+
   replaceAsset(key: string, blob: Blob) {
     this.releaseAsset(key);
     const url = URL.createObjectURL(blob);
@@ -155,5 +168,6 @@ export class ApiRuntime {
     for (const key of this.urls.keys()) this.releaseAsset(key);
     this.credentials.clear();
     this.files.clear();
+    this.uploadReports.clear();
   }
 }

@@ -310,15 +310,61 @@ test("confirmed rename survives stale pages/metadata and preserves submillisecon
 
 test("successful upload invalidates the subscribed saved library", async (t) => {
   let reads = 0;
+  let now = 100;
+  const clock = t.mock.method(performance, "now", () => now);
+  const log = t.mock.method(console, "info", () => {});
   const uploaded = { ...deck(OTHER, "New upload.pdf"), status: "queued" };
-  const f = fixture(t, (config) => config.method === "post"
-    ? reply({ data: uploaded }, 202)
-    : reply({ data: ++reads === 1 ? page() : page(uploaded) }));
+  const f = fixture(t, (config) => {
+    if (config.method !== "post") return reply({ data: ++reads === 1 ? page() : page(uploaded) });
+    now += 200;
+    config.onUploadProgress({ loaded: 32, total: 100 });
+    now += 900;
+    config.onUploadProgress({ loaded: 100, total: 100, event: { timeStamp: now - 100 } });
+    now += 400;
+    return reply({ data: uploaded }, 202);
+  });
   await list(f.store).unwrap();
   await uploadPresentation(f.store, new File(["%PDF"], "New upload.pdf", { type: "application/pdf" })).unwrap();
+  clock.mock.restore();
   await until(() => visible(f.store).some((row) => row.id === OTHER));
   assert.equal(reads, 2);
   assert.equal(visible(f.store)[0].status, "queued");
+  assert.deepEqual(log.mock.calls[0].arguments, ["presentation browser upload timing", {
+    presentationId: OTHER, sourceBytes: 4, browserSendMs: 1000, browserWaitMs: 500, browserTotalMs: 1500,
+  }]);
+  assert.equal(f.calls.at(-1).headers.get("X-Upload-Timing"), `${OTHER},1000,1500`);
+  await list(f.store, { forceRefetch: true }).unwrap();
+  assert.equal(f.calls.at(-1).headers.get("X-Upload-Timing"), undefined);
+});
+
+test("an incomplete upload progress event leaves the split unknown and stays in its workspace", async (t) => {
+  const log = t.mock.method(console, "info", () => {});
+  const f = fixture(t, (config) => {
+    if (config.method !== "post") return reply({ data: page(deck()) });
+    config.onUploadProgress({ loaded: 2, total: 5 });
+    return reply({ data: deck() }, 202);
+  });
+  const file = new File(["%PDF"], "private.pdf");
+  await uploadPresentation(f.store, file, undefined, OTHER).unwrap();
+  const timing = log.mock.calls[0].arguments[1];
+  assert.equal(timing.browserSendMs, null);
+  assert.equal(timing.browserWaitMs, null);
+  await list(f.store).unwrap();
+  assert.equal(f.calls.at(-1).headers.get("X-Upload-Timing"), undefined);
+  const shared = presentationsApi.endpoints.listPresentations;
+  await f.store.dispatch(shared.initiate(OTHER)).unwrap();
+  assert.equal(f.calls.at(-1).headers.get("X-Upload-Timing"), `${ID},-,${timing.browserTotalMs}`);
+});
+
+test("signing out discards upload timings before a new account opens the library", async (t) => {
+  t.mock.method(console, "info", () => {});
+  const f = fixture(t, (config) => config.method === "post"
+    ? reply({ data: deck() }, 202) : reply({ data: page() }));
+  await uploadPresentation(f.store, new File(["%PDF"], "private.pdf")).unwrap();
+  f.store.dispatch(sessionCleared({ reason: "Signed out" }));
+  authenticate(f.store, OTHER);
+  await list(f.store).unwrap();
+  assert.equal(f.calls.at(-1).headers.get("X-Upload-Timing"), undefined);
 });
 
 

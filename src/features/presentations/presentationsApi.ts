@@ -19,7 +19,11 @@ export const presentationsApi = api.injectEndpoints({
       query: ({ pageParam, queryArg }) => {
         const query = new URLSearchParams({ limit: "20" });
         if (pageParam) query.set("cursor", pageParam);
-        return { url: `/v1/presentations?${query.toString()}`, workspaceId: queryArg || "" };
+        return {
+          url: `/v1/presentations?${query.toString()}`,
+          workspaceId: queryArg || "",
+          reportUpload: !pageParam,
+        };
       },
       providesTags: [{ type: "Presentations", id: "LIST" }],
     }),

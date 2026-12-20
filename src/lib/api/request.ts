@@ -6,6 +6,7 @@ import type { ApiRuntime } from "./ApiRuntime";
 import type { ApiResult, AxiosQueryArgs } from "./apiTypes";
 import { isRecord } from "./responseHelpers";
 import { currentWorkspaceId } from "@/features/workspace/workspaceScope";
+import { startUploadTimer } from "./uploadTiming";
 
 export interface RequestContext {
   signal: AbortSignal;
@@ -64,7 +65,9 @@ export async function request(
     const current = runtime.auth();
     return !!current.accessToken && (current.expiresAt ?? 0) > Date.now();
   };
+  const report = authenticated && args.reportUpload ? runtime.takeUploadReport(workspace) : undefined;
   const send = async (token: string | null, canRetry: boolean): Promise<ApiResult> => {
+    const timer = args.measureUpload ? startUploadTimer() : undefined;
     try {
       const response = await runtime.client.request({
         baseURL: runtime.origin,
@@ -73,9 +76,11 @@ export async function request(
         data: args.data,
         responseType: args.responseType ?? "json",
         timeout: args.timeoutMs ?? 15_000,
+        onUploadProgress: timer?.progress,
         headers: authenticated ? {
           Authorization: `Bearer ${token}`,
           ...(workspace && { "X-Workspace-ID": workspace }),
+          ...(report && { "X-Upload-Timing": report }),
         } : undefined,
         signal: scope?.signal,
         withCredentials: args.cookieSession === true,
@@ -86,7 +91,10 @@ export async function request(
         context.dispatch(sessionCleared({ reason: "Session expired." }));
         return { error: { status: 401, message: "Session expired." }, meta };
       }
-      return { data: response.data, meta: { ...meta, status: response.status } };
+      return {
+        data: response.data,
+        meta: { ...meta, status: response.status, ...(timer && { uploadTiming: timer.finish() }) },
+      };
     } catch (error: unknown) {
       const interrupted = stateError();
       if (interrupted) return interrupted;
