@@ -60,7 +60,7 @@ function fixture(t, handler, direct = false) {
     calls.push(config);
     const value = !direct && config.url === "/v1/presentations/uploads"
       ? reply({ data: { mode: "multipart" } }) : await handler(config);
-    const response = { status: value.status ?? 200, statusText: "Test", headers: {}, config, data: value.data };
+    const response = { status: value.status ?? 200, statusText: "Test", headers: value.headers ?? {}, config, data: value.data };
     if (response.status >= 400) {
       throw new axios.AxiosError("Request failed", "ERR_BAD_RESPONSE", config, undefined, response);
     }
@@ -543,4 +543,71 @@ test("ending a session during the PUT cancels storage and prevents completion an
   assert.equal((await task).meta.requestStatus, "rejected");
   assert.equal(f.calls[1].signal.aborted, true);
   assert.equal(f.calls.length, 2);
+});
+
+const partSize = 5341192;
+const largePDF = new File([new Uint8Array(21364765)], "talk.pdf");
+const partURLs = Array.from({ length: 4 }, (_, i) =>
+  uploadURL.replace("/direct/source/", "/direct/parts/") + "&uploadId=privatePart&partNumber=" + (i + 1));
+const partGrant = { mode: "parts", uploadId: ID, partSize, urls: partURLs };
+
+test("large PDF sends four parallel slices, retries one and keeps ETags in page order", async (t) => {
+  t.mock.method(console, "info", () => {});
+  const gates = partURLs.map(() => deferred());
+  const attempts = [0, 0, 0, 0];
+  const f = fixture(t, async (config) => {
+    if (config.url === reservePath + "/parts") return reply({ data: partGrant });
+    const i = partURLs.indexOf(config.url);
+    if (i >= 0) {
+      attempts[i]++;
+      assert.equal(config.data.size, i === 3 ? partSize - 3 : partSize);
+      assert.equal(config.headers.get("Authorization"), undefined);
+      assert.equal(config.headers.get("X-Workspace-ID"), undefined);
+      await gates[i].promise;
+      if (i === 2 && attempts[i] === 1) return reply({}, 503);
+      config.onUploadProgress({ loaded: config.data.size, total: config.data.size });
+      return { ...reply(""), headers: { etag: "tag" + i } };
+    }
+    assert.equal(config.url, reservePath + "/" + ID + "/complete");
+    assert.equal(config.headers.get("X-Workspace-ID"), OTHER);
+    assert.deepEqual(JSON.parse(config.data).partTags, ["tag0", "tag1", "tag2", "tag3"]);
+    return reply({ data: { ...deck(), status: "queued" } }, 202);
+  }, true);
+  const task = uploadPresentation(f.store, largePDF, [SLIDE], OTHER);
+  await until(() => f.calls.length === 5);
+  for (const gate of gates.reverse()) gate.resolve();
+  const result = await task;
+  assert.equal(result.meta.requestStatus, "fulfilled");
+  assert.deepEqual(attempts, [1, 1, 2, 1]);
+  assert.doesNotMatch(JSON.stringify(result), /privatePart|X-Amz-Signature/);
+});
+
+test("parallel grants are scoped, cancel with logout and never retry a lost completion", async (t) => {
+  for (const mode of ["malformed", "logout", "ambiguous", "old"]) {
+    const pending = deferred();
+    const f = fixture(t, (config) => {
+      if (config.url === reservePath + "/parts") {
+        if (mode === "old") return reply({}, 404);
+        const urls = mode === "malformed" ? [...partURLs].reverse() : partURLs;
+        return reply({ data: { ...partGrant, urls } });
+      }
+      if (config.url === reservePath) return reply({ data: grant });
+      if (config.method === "put") return mode === "logout" ? pending.promise : reply("");
+      if (mode === "ambiguous") {
+        assert.deepEqual(JSON.parse(config.data).partTags, []);
+        throw new Error("Lost response");
+      }
+      return reply({ data: deck() }, 202);
+    }, true);
+    const task = uploadPresentation(f.store, largePDF);
+    if (mode === "logout") {
+      await until(() => f.calls.length === 5);
+      f.store.dispatch(sessionCleared({ reason: "Signed out" }));
+      pending.resolve(reply(""));
+      assert.ok(f.calls.slice(1).every((call) => call.signal.aborted));
+    }
+    const result = await task;
+    assert.equal(result.meta.requestStatus, mode === "old" ? "fulfilled" : "rejected");
+    assert.equal(f.calls.length, { old: 4, malformed: 1, logout: 5, ambiguous: 6 }[mode]);
+  }
 });

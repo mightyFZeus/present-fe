@@ -18,6 +18,9 @@ export function startUploadTimer() {
       const stamp = event?.timeStamp;
       sent = stamp >= start && stamp <= now ? stamp : now;
     },
+    sentAt(stamp: number) {
+      if (stamp >= start && stamp <= performance.now()) sent = stamp;
+    },
     finish(): BrowserUploadTiming {
       const browserTotalMs = Math.round(performance.now() - start);
       const browserSendMs = sent === undefined ? null : Math.round(sent - start);

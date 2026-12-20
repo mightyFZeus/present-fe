@@ -79,6 +79,8 @@ export async function request(
         onUploadProgress: timer?.progress,
         headers: authenticated ? {
           Authorization: `Bearer ${token}`,
+          ...(args.responseType === "blob" && args.url.endsWith("/image") &&
+            { Accept: "image/png, image/jpeg" }),
           ...(workspace && { "X-Workspace-ID": workspace }),
           ...(report && { "X-Upload-Timing": report }),
         } : undefined,
