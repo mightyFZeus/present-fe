@@ -5,6 +5,14 @@ const questions = [
     title: "What is Klydie?",
     answer: "Klydie is a web app for presenting documents and slide decks. It listens when you start Following and can show the slide that matches what you say. You can also ask for a slide by voice or change it manually.",
   },
+  {
+    title: "Can I try Klydie for free?",
+    answer: "Yes. Try the sample slides on this page without signing in, or choose the Free plan to upload your own document and try voice following.",
+  },
+  {
+    title: "Can I use my phone as a microphone?",
+    answer: "Yes. Choose “Use phone as microphone” on your presentation device. Scan the QR code with your phone, connect and approve the matching number on your presentation device. Allow microphone access and start Following. Keep the phone page open because some browsers pause the microphone when you lock the screen.",
+  },
   { title: "What can I upload?", answer: "Upload a PDF, PowerPoint (PPTX or PPT), Word (DOCX or DOC), OpenDocument (ODT or ODP), RTF, TXT or Markdown (MD) file. Each file can be up to 30 MB and contain up to 50 pages or slides." },
   { title: "Do I need to read my slides word for word?", answer: "No. Klydie prepares context from the content of your deck and matches your speech to the topic. You can explain an idea in your own words without writing a separate script or recording a rehearsal. Clear context helps the matching." },
   { title: "Which voice commands can I use?", answer: "Try “Go to slide three,” “Go to slide number 5,” or “Go to the slide about payments.” Use one complete command at a time while Following is active. Numbers refer to the slide’s position in your deck, and the requested slide or topic needs to exist in that presentation." },

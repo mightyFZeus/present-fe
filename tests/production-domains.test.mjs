@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 const load = createRequire(import.meta.url);
 const { getApiOrigin } = load("../src/lib/api/axiosClient.ts");
 
-test("the shared Worker keeps existing Prezntly sessions on their original API", (t) => {
+test("the configured API is independent of the page host after the domain move", (t) => {
   const originalApi = process.env.NEXT_PUBLIC_API_BASE_URL;
   const originalWindow = globalThis.window;
   t.after(() => {
@@ -19,13 +19,15 @@ test("the shared Worker keeps existing Prezntly sessions on their original API",
   delete globalThis.window;
   assert.equal(getApiOrigin(), "https://api.klydie.com");
 
-  for (const origin of ["https://klydie.com", "https://www.klydie.com", "https://prezntly.xyz.example"]) {
+  for (const origin of [
+    "https://klydie.com",
+    "https://www.klydie.com",
+    "https://prezntly.xyz",
+    "https://www.prezntly.xyz",
+    "https://prezntly.xyz.example",
+  ]) {
     globalThis.window = { location: { origin } };
     assert.equal(getApiOrigin(), "https://api.klydie.com", origin);
-  }
-  for (const origin of ["https://prezntly.xyz", "https://www.prezntly.xyz"]) {
-    globalThis.window = { location: { origin } };
-    assert.equal(getApiOrigin(), "https://api.prezntly.xyz", origin);
   }
 
   process.env.NEXT_PUBLIC_API_BASE_URL = "http://localhost:8080";

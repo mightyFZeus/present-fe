@@ -50,7 +50,7 @@ export function LandingHero() {
         <div className="landing-hero-copy">
           <h1 id="hero-title">Speak <em>naturally.</em><br />Your slides <em>follow.</em></h1>
           <p className="landing-hero-description">
-            Keep your eyes on the room. Explain an idea in your own words and Klydie brings up the slide that fits.
+            Klydie is a voice-controlled presentation app. Explain an idea in your own words and Klydie shows the slide that matches.
           </p>
           <div className="landing-hero-actions">
             <Link href="/login" className="landing-primary-link">

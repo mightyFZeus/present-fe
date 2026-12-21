@@ -7,7 +7,7 @@ export const siteMarkSize = 192;
 export const publicPagePaths = ["/", "/pricing"] as const;
 
 export const homeDescription =
-  "Klydie is a voice-controlled presentation app for documents and slide decks. Your slides follow what you say, and you can change slides by voice or manually.";
+  "Klydie is a voice-controlled presentation app. Upload a PDF or PowerPoint and speak naturally. Klydie matches your words to the right slide as you present.";
 
 export function publicPageMetadata(
   path: (typeof publicPagePaths)[number],
@@ -24,11 +24,25 @@ export function publicPageMetadata(
       url: path,
       title,
       description,
+      images: [{
+        url: siteMarkPath,
+        width: siteMarkSize,
+        height: siteMarkSize,
+        alt: siteName,
+      }],
+    },
+    twitter: {
+      card: "summary",
+      title,
+      description,
+      images: [siteMarkPath],
     },
   };
 }
 
 const organizationId = `${siteOrigin}/#organization`;
+const websiteId = `${siteOrigin}/#website`;
+const applicationId = `${siteOrigin}/#app`;
 
 export const homepageStructuredData = {
   "@context": "https://schema.org",
@@ -47,11 +61,45 @@ export const homepageStructuredData = {
     },
     {
       "@type": "WebSite",
-      "@id": `${siteOrigin}/#website`,
+      "@id": websiteId,
       name: siteName,
       url: `${siteOrigin}/`,
       description: homeDescription,
       publisher: { "@id": organizationId },
+    },
+    {
+      "@type": "WebPage",
+      "@id": `${siteOrigin}/#homepage`,
+      url: `${siteOrigin}/`,
+      name: siteName,
+      description: homeDescription,
+      isPartOf: { "@id": websiteId },
+      mainEntity: { "@id": applicationId },
+    },
+    {
+      "@type": "WebApplication",
+      "@id": applicationId,
+      name: siteName,
+      url: `${siteOrigin}/`,
+      description: homeDescription,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Any",
+      browserRequirements: "A web browser with microphone access for voice following",
+      publisher: { "@id": organizationId },
+      image: `${siteOrigin}${siteMarkPath}`,
+      featureList: [
+        "Automatic slide matching from speech",
+        "Voice commands for slide navigation",
+        "PDF and PowerPoint presentations",
+        "Phone microphone pairing",
+      ],
+      offers: {
+        "@type": "Offer",
+        name: "Free plan",
+        price: 0,
+        priceCurrency: "NGN",
+        url: `${siteOrigin}/pricing`,
+      },
     },
   ],
 };
