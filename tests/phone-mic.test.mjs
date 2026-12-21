@@ -17,9 +17,9 @@ const { deckSelected, snapshotChanged } = load("../src/features/workspace/worksp
 
 test("the local QR preserves a leading zero and long URLs use manual entry", () => {
   // Fixed rendering decoded independently with Core Image.
-  const svg = pairingQR("https://prezntly.com/mic#012345");
+  const svg = pairingQR("https://klydie.com/mic#012345");
   assert.equal(createHash("sha256").update(svg).digest("hex"),
-    "590d531623ff23741c6748c447e40bd7bb2f365d021bcc6762dfb62ba8059255");
+    "307e50b74262a631884cd16b750821851c7ef1536ca88be2de9bca85e861bc5f");
   assert.ok(pairingQR("x".repeat(53)));
   assert.equal(pairingQR("x".repeat(54)), undefined);
 });

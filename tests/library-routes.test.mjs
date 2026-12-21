@@ -454,7 +454,7 @@ test("shared upload carries the selected member IDs and workspace header", async
   t.after(() => controller.detach());
   const previous = globalThis.window;
   globalThis.window = {
-    location: new URL(`https://prezntly.xyz/workspace?workspace=${A}`),
+    location: new URL(`https://klydie.com/workspace?workspace=${A}`),
     addEventListener() {},
     removeEventListener() {},
   };

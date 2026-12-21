@@ -2,7 +2,7 @@
 
 The landing page uses original SVG drawings. `backdrop.svg` supplies the green
 field, grain and mint ring. `pip.svg` is the headset mascot. Keep both in sync
-with the Prezntly brand skill. The sample lighting slides, audience and
+with the Klydie artwork guidelines in `DESIGN.md`. The sample lighting slides, audience and
 walkthrough are editable components in `src/features/landing/`.
 
 ## Archived photography

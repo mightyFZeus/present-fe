@@ -29,7 +29,7 @@ export function CreditNoticeDialog() {
     onCancel={(event) => { event.preventDefault(); dismiss(); }}
   >
     <h2 ref={title} id={`${id}-title`} tabIndex={-1}>Not enough credits</h2>
-    <p id={`${id}-body`}>Add credits to keep using Prezntly, or view the available plans.</p>
+    <p id={`${id}-body`}>Add credits to keep using Klydie, or view the available plans.</p>
     <div className="credit-notice-actions">
       <button type="button" onClick={dismiss}>Close</button>
       <Link href="/pricing" onClick={dismiss}>View pricing</Link>

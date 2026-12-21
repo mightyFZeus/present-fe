@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { BillingPage } from "@/features/billing/BillingPage";
 
 export const metadata: Metadata = {
-  title: "Billing | Prezntly",
+  title: "Billing | Klydie",
   robots: { index: false, follow: false },
 };
 

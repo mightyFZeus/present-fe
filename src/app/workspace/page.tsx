@@ -4,7 +4,7 @@ import { workspaceId } from "@/features/workspace/workspaceScope";
 import { PresentationLibrary } from "@/features/workspace/PresentationLibrary";
 
 export const metadata: Metadata = {
-  title: "Workspace | Prezntly",
+  title: "Workspace | Klydie",
   description: "Your saved presentations, ready to open, manage and present again.",
   robots: { index: false, follow: false },
 };

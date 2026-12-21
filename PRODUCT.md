@@ -38,7 +38,7 @@ the same workflow and leads directly into it.
 ## Anti-references
 
 The user supplied [Pewbeam](https://pewbeam.com/) as visual inspiration for the
-public landing page. Prezntly keeps its own Manrope type, mint/teal accent, imagery,
+public landing page. Klydie keeps its own Manrope type, mint/teal accent, imagery,
 copy and Google-only login flow; the reference is not a template to copy. The
 implementation avoids decorative metrics, fake decks, fabricated transcripts and
 visual effects that compete with the actual presentation. Public examples must
@@ -73,7 +73,7 @@ Hold/Resume/Stop/manual override and focused presentation view. The hero uses a 
 The original credited photograph supports the human benefit section below it.
 The examples are visibly fictional. Try with mic lets a visitor read a cue in the
 hero or say a reply in Go off script. The demos share a five-minute guest session.
-The server sends audio to ElevenLabs and matches the sample topics. Prezntly pays
+The server sends audio to ElevenLabs and matches the sample topics. Klydie pays
 for transcription. Visitors need no account or credits. Manual controls work
 without microphone access.
 

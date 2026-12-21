@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 
-export const siteOrigin = "https://prezntly.xyz";
-export const siteName = "Prezntly";
-export const siteMarkPath = "/logos/prezntly-mark.png";
+export const siteOrigin = "https://klydie.com";
+export const siteName = "Klydie";
+export const siteMarkPath = "/logos/klydie-mark.png";
 export const siteMarkSize = 192;
 export const publicPagePaths = ["/", "/pricing"] as const;
 
 export const homeDescription =
-  "Prezntly is a voice-controlled presentation app for documents and slide decks. Your slides follow what you say, and you can change slides by voice or manually.";
+  "Klydie is a voice-controlled presentation app for documents and slide decks. Your slides follow what you say, and you can change slides by voice or manually.";
 
 export function publicPageMetadata(
   path: (typeof publicPagePaths)[number],

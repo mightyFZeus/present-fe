@@ -4,8 +4,8 @@ import { ArrowUpRight } from "lucide-react";
 
 export function LandingHeader({ workspace }: { workspace?: string } = {}) {
   return <header className="landing-shell landing-header">
-    <Link href="/" className="landing-brand" aria-label="Prezntly home">
-      <BrandMark /><span>Prezntly</span>
+    <Link href="/" className="landing-brand" aria-label="Klydie home">
+      <BrandMark /><span>Klydie</span>
     </Link>
     <nav className="landing-navigation" aria-label="Main navigation">
       <Link href="/#features" className="landing-features-link">Features</Link>

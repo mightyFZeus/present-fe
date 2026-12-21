@@ -14,7 +14,7 @@ const steps = [
   },
   {
     title: "Preview your slides",
-    detail: "Prezntly reads each page. When the deck is ready, open it to review the slides and your cues.",
+    detail: "Klydie reads each page. When the deck is ready, open it to review the slides and your cues.",
     art: <PreviewArt />,
   },
   {
@@ -24,7 +24,7 @@ const steps = [
   },
   {
     title: "Start following",
-    detail: "Select “Start following” and allow mic access if asked. Talk about the shoreline in your own words. Prezntly brings up the matching slide.",
+    detail: "Select “Start following” and allow mic access if asked. Talk about the shoreline in your own words. Klydie brings up the matching slide.",
     art: <FollowArt />,
   },
   {

@@ -130,7 +130,8 @@ test("only an authenticated credit conflict opens the pricing notice", async (t)
   error = "not enough Prezntly credits";
   await store.dispatch(healthApi.endpoints.getHealth.initiate());
   assert.equal(store.getState().creditNotice.open, false);
-  await store.dispatch(endpoint.initiate(ID, { forceRefetch: true }));
+  const result = await store.dispatch(endpoint.initiate(ID, { forceRefetch: true }));
+  assert.equal(result.error.message, "not enough Klydie credits");
   assert.equal(store.getState().creditNotice.open, true);
 });
 
@@ -141,7 +142,7 @@ test("an upload can report credit exhaustion on its first preparation poll", asy
   await login(store);
   await uploadPresentation(store, new File(["%PDF sample"], "deck.pdf", { type: "application/pdf" })).unwrap();
   store.dispatch(creditPreparationsObserved([
-    { id: ID, status: "failed", error: "not enough Prezntly credits" },
+    { id: ID, status: "failed", error: "not enough Klydie credits" },
   ]));
   assert.equal(store.getState().creditNotice.open, true);
 });

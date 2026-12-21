@@ -9,7 +9,7 @@ export function LandingFooter({ compact = false, workspace }: { compact?: boolea
       <div><Link href="/login" className="landing-primary-link">Start presenting <ArrowUpRight size={19} aria-hidden="true" /></Link></div>
     </div>}
     <div className="landing-shell landing-footer-bar">
-      <Link href="/" className="landing-brand" aria-label="Prezntly home"><BrandMark /><span>Prezntly</span></Link>
+      <Link href="/" className="landing-brand" aria-label="Klydie home"><BrandMark /><span>Klydie</span></Link>
       <nav aria-label="Footer navigation">
         <Link href="/#features">Features</Link>
         <Link href="/#how-it-works">How it works</Link>

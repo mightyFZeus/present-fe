@@ -25,7 +25,7 @@ export function PhonePage() {
   const live = state.status === "streaming";
   return <main className="phone-page">
     <div className="phone-card">
-      <div className="phone-brand"><BrandMark /> Prezntly</div>
+      <div className="phone-brand"><BrandMark /> Klydie</div>
       <h1>Phone microphone</h1>
       {state.status === "idle" ? <form onSubmit={(event) => {
         event.preventDefault();
@@ -45,7 +45,7 @@ export function PhonePage() {
           </>}
           {state.status === "linking" && "Connecting audio…"}
           {state.status === "permission" && "Waiting for microphone access…"}
-          {state.relay && <span>Direct audio is unavailable. Prezntly will relay your audio to the presentation device during Following.</span>}
+          {state.relay && <span>Direct audio is unavailable. Klydie will relay your audio to the presentation device during Following.</span>}
           {state.status === "paused" && "Connected. Your microphone is off."}
           {state.status === "ready" && "Speak to test the level. Only this phone hears you until you start Following on the presentation device."}
           {live && "Your microphone is live. Audio goes to the presentation device for Following."}

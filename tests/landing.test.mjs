@@ -17,6 +17,20 @@ const { LandingStage, stageTopics, initialDemo } = load("../src/features/landing
 
 const idleMic = { active: false, status: "off", message: "", stop() {} };
 
+test("Klydie uses the new public domain and logo for search and sharing", () => {
+  const { siteOrigin, siteName, siteMarkPath, homepageStructuredData, publicPageMetadata } =
+    load("../src/lib/siteMetadata.ts");
+  const { default: sitemap } = load("../src/app/sitemap.ts");
+  const { default: robots } = load("../src/app/robots.ts");
+  assert.equal(siteOrigin, "https://klydie.com");
+  assert.equal(siteName, "Klydie");
+  assert.equal(publicPageMetadata("/", "Home", "Demo").openGraph.siteName, siteName);
+  assert.equal(homepageStructuredData["@graph"][0].logo.url, "https://klydie.com/logos/klydie-mark.png");
+  assert.ok(readFileSync(new URL("../public" + siteMarkPath, import.meta.url)).length);
+  assert.equal(robots().sitemap, "https://klydie.com/sitemap.xml");
+  assert.deepEqual(sitemap().map(({ url }) => url), ["https://klydie.com/", "https://klydie.com/pricing"]);
+});
+
 function nodes(tree, predicate) {
   const found = [];
   function visit(node) {

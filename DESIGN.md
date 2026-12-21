@@ -1,4 +1,4 @@
-# Prezntly design
+# Klydie design
 
 ## Physical scene and theme
 
@@ -163,9 +163,9 @@ Keep the demo’s five buttons at least 44 px tall with visible selection and
 renders on the server. Keep the seven walkthrough cards stacked with one
 caption visible at a time. Preserve native controls and reduced motion.
 
-### Prezntly artwork
+### Klydie artwork
 
-Use the Prezntly Brand skill for new visual assets. Use mint `#97CCAE`,
+Use the `prezntly-brand` skill for new visual assets. Use mint `#97CCAE`,
 cream `#EDEBE2`, ink `#081112` and pale mint `#B6E4CA`. Reuse the
 `--studio-*` tokens. Deep green `#286D56` and fresh teal `#3FA682` are
 illustration colors. Keep body text at 4.5:1 contrast or higher.
@@ -232,7 +232,7 @@ the hero, tightened desktop rhythm and completed responsive/keyboard fixes.
 ## Login and protected workspace
 
 The `/login` page uses a pale blue-neutral canvas and one centered white rounded
-card. It carries Prezntly’s own icon/brand, a visible Welcome to Prezntly heading,
+card. It carries Klydie’s own icon/brand, a visible Welcome to Klydie heading,
 short explanatory copy and one genuine Google SDK button. Google remains the only
 sign-in method: no email/password fields, OR divider or duplicate sign-in widget. Loading, configuration,
 backend error and retry states appear only when needed. Use independently scoped

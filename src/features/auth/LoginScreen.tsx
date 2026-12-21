@@ -12,7 +12,7 @@ export function LoginScreen() {
   const status = useAuthRoute("login");
   return <main className="auth-page">
     <section className="auth-login" aria-labelledby="login-title">
-      <Link href="/" className="auth-brand" aria-label="Prezntly home"><BrandMark /><span>Prezntly</span></Link>
+      <Link href="/" className="auth-brand" aria-label="Klydie home"><BrandMark /><span>Klydie</span></Link>
       <h1 id="login-title">Sign in to your <em>workspace</em></h1>
       {status === "unauthenticated" ? <><GoogleSignIn /><PasswordSignIn /></> : <p className="auth-pending" role="status">{status === "restoring" ? "Checking your sign-in…" : "Opening your workspace…"}</p>}
     </section>

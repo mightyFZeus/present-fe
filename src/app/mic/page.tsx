@@ -3,7 +3,7 @@ import { PhonePage } from "@/features/phoneMic/PhonePage";
 import "@/features/phoneMic/phone.css";
 
 export const metadata: Metadata = {
-  title: "Phone microphone | Prezntly",
+  title: "Phone microphone | Klydie",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

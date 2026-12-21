@@ -163,7 +163,7 @@ export function WorkspaceInvite() {
 
   return <main className="auth-page">
     <section className="auth-login" aria-labelledby="invite-title">
-      <Link href="/" className="auth-brand"><BrandMark /><span>Prezntly</span></Link>
+      <Link href="/" className="auth-brand"><BrandMark /><span>Klydie</span></Link>
       <h1 id="invite-title">{stage === "new-password" ? "Change your temporary password" : "Join your workspace"}</h1>
       {(stage === "loading" || auth.restoreStatus !== "ready") &&
         <p role="status">Checking your invitation…</p>}
@@ -191,7 +191,7 @@ export function WorkspaceInvite() {
           <button type="button" className="auth-retry" disabled={busy} onClick={restart}>Back</button>
         </form>}
       {stage === "existing-account" && (auth.user ? <>
-        <p>You’re signed in as <strong>{[auth.user.firstName, auth.user.lastName].filter(Boolean).join(" ") || "a Prezntly user"}</strong>. Join with the account that received this invitation.</p>
+        <p>You’re signed in as <strong>{[auth.user.firstName, auth.user.lastName].filter(Boolean).join(" ") || "a Klydie user"}</strong>. Join with the account that received this invitation.</p>
         <button className="button primary" type="button" disabled={busy} onClick={() => void joinExisting()}>
           {busy ? "Joining…" : "Join workspace"}
         </button>

@@ -1,6 +1,6 @@
-# Prezntly web
+# Klydie web
 
-Prezntly uses vinext and Vite with the native Cloudflare Workers integration.
+Klydie uses vinext and Vite with the native Cloudflare Workers integration.
 The application keeps its App Router structure, TypeScript and `next/*` APIs;
 vinext supplies their runtime implementations. Redux Toolkit/RTK Query, Axios,
 React Redux, Tailwind CSS and Lucide React retain their existing responsibilities.
@@ -34,8 +34,11 @@ canonical HTTP(S) origin without a path, credentials, query or fragment. Restart
 development or rebuild production after changing public values. Backend provider
 keys remain server-only. No credentials are supplied by this repository setup.
 
-Set `NEXT_PUBLIC_API_BASE_URL` to `https://api.prezntly.xyz` in the Cloudflare
-production build variables.
+Set `NEXT_PUBLIC_API_BASE_URL` to `https://api.klydie.com` in the Cloudflare
+production build variables and keep the deploy command and Worker binding in sync.
+Allow both the root and www origins for Klydie and Prezntly in the API's
+`AUTH_ALLOWED_ORIGINS` and `LIVE_ALLOWED_ORIGINS`. The two Prezntly sites use
+`https://api.prezntly.xyz` so existing browser sessions can still send their cookies.
 
 ## Commands
 
@@ -66,7 +69,7 @@ frontend/API pair such as `app.example.com` and `api.example.com` in production.
 The public page explains live voice following and supported number/topic commands.
 Its Manrope/Petrona fonts are self-hosted and scoped to the landing page. Native
 buttons work without a mic. The hero and Go off script share a five-minute guest demo.
-After permission, the browser streams audio through the Prezntly API to ElevenLabs.
+After permission, the browser streams audio through the Klydie API to ElevenLabs.
 The API returns only demo events for the sample slides. See [the demo setup](docs/web-workspace.md).
 
 The workspace lists saved presentations, supports rename and confirmed single or

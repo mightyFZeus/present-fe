@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { WorkspaceInvite } from "@/features/workspace/WorkspaceInvite";
 
 export const metadata: Metadata = {
-  title: "Join a workspace | Prezntly",
+  title: "Join a workspace | Klydie",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

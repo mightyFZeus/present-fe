@@ -67,7 +67,7 @@ export class PhoneMicHost {
     } else if (type === "relay") {
       this.cancelRun();
       this.set("paused");
-      this.interrupt("Direct audio stopped. Enable the phone microphone again to use the Prezntly relay.");
+      this.interrupt("Direct audio stopped. Enable the phone microphone again to use the Klydie relay.");
     } else if (type === "connected") {
       if (this.status === "linking") this.set("paused");
     } else if (type === "ready" && ["paused", "linking"].includes(this.status)) {

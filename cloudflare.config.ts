@@ -21,7 +21,7 @@ export default defineConfig({
       env: {
         ASSETS: bindings.assets(),
         NEXT_PUBLIC_API_BASE_URL: production
-          ? bindings.text("https://api.prezntly.xyz")
+          ? bindings.text("https://api.klydie.com")
           : undefined,
       },
     };

@@ -8,6 +8,12 @@ export function getApiOrigin(): string | undefined {
     if ((url.protocol !== "http:" && url.protocol !== "https:") ||
         url.username || url.password || url.search || url.hash ||
         url.pathname !== "/") return undefined;
+    // Both sites share a Worker. Keep existing sessions on the API that issued their cookies.
+    const pageOrigin = typeof window === "undefined" ? undefined : window.location?.origin;
+    if (url.origin === "https://api.klydie.com" &&
+        (pageOrigin === "https://prezntly.xyz" || pageOrigin === "https://www.prezntly.xyz")) {
+      return "https://api.prezntly.xyz";
+    }
     return url.origin;
   } catch {
     return undefined;

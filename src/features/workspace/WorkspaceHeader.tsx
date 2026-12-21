@@ -27,9 +27,9 @@ export function WorkspaceHeader({ presenter = false, scope = "", hidePlan = fals
   const planName = currentPlanName(subscription.isError ? undefined : subscription.currentData);
 
   return <header className="workspace-header">
-    <Link href="/" className="brand" aria-label="Prezntly home">
+    <Link href="/" className="brand" aria-label="Klydie home">
       <BrandMark />
-      <span>Prezntly</span>
+      <span>Klydie</span>
     </Link>
     {presenter ? <Link href={workspaceHref(scope)} className="workspace-back" aria-label="Back to workspace" prefetch={false}>
       <ArrowLeft size={16} aria-hidden="true" />Back to workspace

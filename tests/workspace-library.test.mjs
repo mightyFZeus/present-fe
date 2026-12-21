@@ -386,7 +386,7 @@ test("Cadence preparation follows backend status and disappears on ready or fail
     } else {
       assert.doesNotMatch(markup, /deck-preparation-logo/);
       assert.match(markup, /saved-cover-title/);
-      assert.doesNotMatch(markup, /PREZNTLY \/ DECK/);
+      assert.doesNotMatch(markup, /(?:KLYDIE|PREZNTLY) \/ DECK/);
       assert.match(markup, next === "ready" ? /Open presentation/ : /Preparation failed/);
     }
   }
@@ -398,7 +398,8 @@ test("failed decks keep worker instructions out of the library and slide preview
   const f = fixture(t, () => reply({ data: page({ ...failed }) }));
   for (const [error, expected] of [
     ["preparation failed; check worker configuration and upload a valid file", /Please try uploading your presentation again later/],
-    ["not enough Prezntly credits", /not enough Prezntly credits/],
+    ["not enough Prezntly credits", /not enough Klydie credits/],
+    ["not enough Klydie credits", /not enough Klydie credits/],
     ["this document is too long. Choose a file with up to 50 pages or slides", /up to 50 pages or slides/],
   ]) {
     failed.error = error;

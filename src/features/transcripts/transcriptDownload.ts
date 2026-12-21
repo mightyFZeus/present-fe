@@ -21,7 +21,15 @@ async function fetchTranscript(
   if (context.signal.aborted || !context.extra.isCurrent(result.meta.generation) ||
       !(result.data instanceof Blob) || result.data.size > 4 * 1024 * 1024 ||
       !result.data.type.startsWith("text/plain")) return { error: invalidResponse() };
-  return { blob: result.data, generation: result.meta.generation };
+  // Only update the generated heading. Preserve every byte of the speaker’s text.
+  const header = "Prezntly session transcript\nSession: ";
+  const prefix = await result.data.slice(0, header.length).text();
+  if (context.signal.aborted || !context.extra.isCurrent(result.meta.generation) ||
+      (context.extra.auth().expiresAt ?? 0) <= Date.now()) return { error: invalidResponse() };
+  const blob = prefix === header
+    ? new Blob(["Klydie", result.data.slice("Prezntly".length)], { type: result.data.type })
+    : result.data;
+  return { blob, generation: result.meta.generation };
 }
 
 export async function readTranscript(input: TranscriptRequest, context: TranscriptContext) {
@@ -45,7 +53,7 @@ export const downloadTranscript = createAsyncThunk<void, TranscriptRequest, ApiT
     const link = document.createElement("a");
     try {
       link.href = url;
-      link.download = `prezntly-session-${input.transcriptId}.txt`;
+      link.download = `klydie-session-${input.transcriptId}.txt`;
       document.body.appendChild(link);
       link.click();
     } finally {

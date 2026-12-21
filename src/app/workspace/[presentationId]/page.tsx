@@ -5,7 +5,7 @@ import { workspaceId } from "@/features/workspace/workspaceScope";
 import { Workspace } from "@/features/workspace/Workspace";
 
 export const metadata: Metadata = {
-  title: "Presentation | Prezntly",
+  title: "Presentation | Klydie",
   description: "Review your prepared slides and explicitly start live following.",
   robots: { index: false, follow: false },
 };

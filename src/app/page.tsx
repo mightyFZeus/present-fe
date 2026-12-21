@@ -3,7 +3,7 @@ import { homeDescription, homepageStructuredData, publicPageMetadata } from "@/l
 
 export const metadata = publicPageMetadata(
   "/",
-  "Prezntly | Voice-Controlled Presentations",
+  "Klydie | Voice-Controlled Presentations",
   homeDescription,
 );
 

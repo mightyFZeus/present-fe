@@ -170,7 +170,7 @@ export function PricingPage() {
         <span className="comparison-hint">Scroll sideways to see all five plans.</span>
         <div className="pricing-table-scroll" role="region" aria-label="Plan comparison" tabIndex={0}>
           <table>
-            <caption className="pricing-sr-only">Prezntly plan prices, credits, and included tools</caption>
+            <caption className="pricing-sr-only">Klydie plan prices, credits, and included tools</caption>
             <thead>
               <tr>
                 <th scope="col">What’s included</th>

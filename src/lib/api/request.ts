@@ -1,7 +1,7 @@
 import axios from "axios";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { sessionCleared } from "@/features/auth/authSlice";
-import { creditLimitMessage, creditLimitReached } from "@/features/credits/creditNoticeSlice";
+import { creditLimitMessage, creditLimitReached, isCreditLimitMessage } from "@/features/credits/creditNoticeSlice";
 import type { ApiRuntime } from "./ApiRuntime";
 import type { ApiResult, AxiosQueryArgs } from "./apiTypes";
 import { isRecord } from "./responseHelpers";
@@ -18,8 +18,8 @@ async function errorMessage(data: unknown): Promise<string> {
   if (data instanceof Blob && data.size <= 16_384) {
     try { data = JSON.parse(await data.text()); } catch { return "The request failed."; }
   }
-  return isRecord(data) && typeof data.error === "string"
-    ? data.error.slice(0, 512) : "The request failed.";
+  if (!isRecord(data) || typeof data.error !== "string") return "The request failed.";
+  return isCreditLimitMessage(data.error) ? creditLimitMessage : data.error.slice(0, 512);
 }
 
 export async function request(

@@ -5,7 +5,7 @@ import { Profile } from "@/features/profile/Profile";
 import { workspaceId } from "@/features/workspace/workspaceScope";
 
 export const metadata: Metadata = {
-  title: "Profile | Prezntly",
+  title: "Profile | Klydie",
   robots: { index: false, follow: false },
 };
 

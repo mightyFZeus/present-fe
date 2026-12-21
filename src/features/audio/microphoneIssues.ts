@@ -13,7 +13,7 @@ export const microphoneIssues = {
   },
   unsupported: {
     title: "Microphone access unavailable",
-    message: "Open Prezntly over HTTPS in a browser that supports microphone access.",
+    message: "Open Klydie over HTTPS in a browser that supports microphone access.",
   },
 } as const;
 

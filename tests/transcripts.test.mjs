@@ -50,18 +50,21 @@ test("failed Resume keeps the same transcript identity until explicit Stop", asy
 });
 
 test("authenticated transcript download saves a text file and revokes its URL", async (t) => {
-  const f = fixture(t, () => ({ data: new Blob(["Final speech."], { type: "text/plain; charset=utf-8" }) }));
+  const content = "Prezntly session transcript\nSession: 123\n\nFinal speech. Prezntly and Klydie.";
+  const f = fixture(t, () => ({ data: new Blob([content], { type: "text/plain; charset=utf-8" }) }));
   const original = { document: globalThis.document, create: URL.createObjectURL, revoke: URL.revokeObjectURL };
   let clicked = false, removed = false, revoked;
   const link = { click() { clicked = true; }, remove() { removed = true; } };
   globalThis.document = { createElement: () => link, body: { appendChild() {} } };
-  URL.createObjectURL = () => "blob:transcript";
+  let download;
+  URL.createObjectURL = (blob) => { download = blob; return "blob:transcript"; };
   URL.revokeObjectURL = (url) => { revoked = url; };
   t.after(() => { globalThis.document = original.document; URL.createObjectURL = original.create; URL.revokeObjectURL = original.revoke; });
   await f.store.dispatch(downloadTranscript({ presentationId: ID, transcriptId: GROUP })).unwrap();
   assert.ok(clicked && removed);
   assert.equal(revoked, "blob:transcript");
-  assert.equal(link.download, `prezntly-session-${GROUP}.txt`);
+  assert.equal(link.download, `klydie-session-${GROUP}.txt`);
+  assert.equal(await download.text(), "Klydie session transcript\nSession: 123\n\nFinal speech. Prezntly and Klydie.");
   assert.equal(f.calls[0].headers.get("Authorization"), "Bearer fictional-test-token");
   assert.equal(f.calls[0].url, `/v1/presentations/${ID}/transcripts/${GROUP}/download`);
   assert.equal(JSON.stringify(f.store.getState()).includes("Final speech."), false);

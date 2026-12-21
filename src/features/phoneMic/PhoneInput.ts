@@ -145,7 +145,7 @@ export class PhoneInput {
 
   private silentInBackground() {
     this.backgroundBlocked = true;
-    this.pause("No audio reached Prezntly in the background. Keep this page visible on this phone. Enable the microphone and resume Following.");
+    this.pause("No audio reached Klydie in the background. Keep this page visible on this phone. Enable the microphone and resume Following.");
   }
 
   // Where available, expose a way to stop the mic without reopening the tab.

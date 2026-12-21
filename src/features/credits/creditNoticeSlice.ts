@@ -1,7 +1,12 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PresentationSummary } from "@/features/presentations/presentationTypes";
 
-export const creditLimitMessage = "not enough Prezntly credits";
+export const creditLimitMessage = "not enough Klydie credits";
+
+// The API and previously saved presentations can still return the original wording.
+export function isCreditLimitMessage(message?: string) {
+  return message === creditLimitMessage || message === "not enough Prezntly credits";
+}
 
 type PreparationStatus = Pick<PresentationSummary, "id" | "status" | "error">;
 
@@ -30,7 +35,7 @@ const creditNotice = createSlice({
           state.preparing[key] = true;
         } else if ((status === "ready" || status === "failed") && state.preparing[key]) {
           delete state.preparing[key];
-          if (status === "failed" && error === creditLimitMessage) state.open = true;
+          if (status === "failed" && isCreditLimitMessage(error)) state.open = true;
         }
       }
     },

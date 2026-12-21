@@ -1,3 +1,4 @@
+import { creditLimitMessage, isCreditLimitMessage } from "@/features/credits/creditNoticeSlice";
 import { uuid } from "@/lib/api/responseHelpers";
 import type { PresentationPage, PresentationSummary } from "@/features/presentations/presentationTypes";
 
@@ -10,7 +11,7 @@ export function preparationMessage(error?: string) {
   if (!error || /check worker configuration|^preparation failed after three attempts$/i.test(error)) {
     return "Please try uploading your presentation again later.";
   }
-  return error;
+  return isCreditLimitMessage(error) ? creditLimitMessage : error;
 }
 
 // PostgreSQL timestamps may carry precision beyond Date's milliseconds.

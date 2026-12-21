@@ -126,7 +126,7 @@ export function PhoneMicControls({ phone, disabled }: { phone: PhoneMicHost; dis
       {status === "pairing" && "Getting a pairing code…"}
       {(status === "waiting" || status === "confirm") && "Pairing your phone…"}
       {status === "linking" && "Connecting phone audio…"}
-      {phone.relay && <span className="pair-route">Via Prezntly</span>}
+      {phone.relay && <span className="pair-route">Via Klydie</span>}
       {status === "paused" && "Phone connected. Tap Enable microphone on your phone."}
       {status === "ready" && "Phone microphone ready. Start Following when you are ready."}
       {status === "starting" && "Waiting for phone audio…"}
