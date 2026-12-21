@@ -5,7 +5,7 @@ export default defineConfig({
     const production = mode === "production" && !isPreview;
 
     return {
-      name: "present-fe",
+      name: "klydie",
       entrypoint: "vinext/server/fetch-handler",
       compatibilityDate: "2026-11-17",
       assets: {
