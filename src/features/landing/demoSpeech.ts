@@ -1,5 +1,6 @@
 import { getApiOrigin } from "@/lib/api/axiosClient";
 import { accessIssue, microphoneIssues } from "@/features/audio/microphoneIssues";
+import { landingViewport } from "./landingViewport";
 
 export type MicState = {
   status: "off" | "starting" | "listening";
@@ -198,7 +199,7 @@ export function listenToDemo(
   if (window.IntersectionObserver) {
     observer = new window.IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) stop();
-    });
+    }, { rootMargin: `-${landingViewport().top}px 0px 0px` });
     observer.observe(button);
   }
   update({ status: "starting", message: "Waiting for microphone access…" });

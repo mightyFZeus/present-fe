@@ -1,3 +1,5 @@
+import { landingViewport } from "./landingViewport";
+
 /**
  * Measure the inline demo once per layout. Scrolling only changes its progress,
  * leaving React, the slide timer and the browser's native scrolling alone.
@@ -35,7 +37,7 @@ export function bindHeroFocus(hero: HTMLElement, slot: HTMLElement) {
     actions.inert = false;
     hero.removeAttribute("data-expand");
     if (!keepSpace) hero.style.removeProperty("--travel");
-    for (const name of ["focus", "pin", "stage-top", "stage-left", "stage-width", "stage-height", "screen-width"]) {
+    for (const name of ["focus", "pin", "nav-height", "stage-top", "stage-left", "stage-width", "stage-height", "screen-width"]) {
       hero.style.removeProperty("--" + name);
     }
   }
@@ -45,19 +47,20 @@ export function bindHeroFocus(hero: HTMLElement, slot: HTMLElement) {
     if (!motion.matches) return reset();
     // Keep the scroll range intact when measuring near the bottom of the page.
     reset(true);
-    const height = window.innerHeight;
+    const { top, height } = landingViewport();
     const width = hero.clientWidth;
     const box = slot.getBoundingClientRect();
     const grid = layout.getBoundingClientRect();
     // Keep the natural layout in short windows or when zoom leaves too little room.
     if (height < 520 || !box.width || box.height > height * 1.15) return reset();
-    const pin = Math.min(0, height - grid.height);
+    const pin = top + Math.min(0, height - grid.height);
     start = grid.top + window.scrollY - pin;
     distance = Math.min(height * 0.7, 780);
     const lengths = {
       pin,
       travel: distance + Math.min(height * 0.28, 300),
-      "stage-top": grid.top - box.top - pin,
+      "nav-height": top,
+      "stage-top": grid.top - box.top - pin + top,
       "stage-left": hero.getBoundingClientRect().left - box.left,
       "stage-width": width,
       "stage-height": box.height,

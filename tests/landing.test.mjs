@@ -61,6 +61,22 @@ function cssBlock(css, marker) {
   return { content: css.slice(opening + 1, end - 1), start, end };
 }
 
+test("the homepage keeps navigation pinned and covers the scroll boundaries", () => {
+  const css = readFileSync(new URL("../src/features/landing/landing.css", import.meta.url), "utf8");
+  const nav = cssBlock(css, ".landing-navbar {").content;
+  assert.match(nav, /position: sticky/);
+  assert.match(nav, /top: 0;/);
+  assert.match(nav, /background: var\(--studio-dark\)/);
+
+  const root = cssBlock(css, "html:has(.landing-navbar)").content;
+  assert.match(root, /overscroll-behavior-y: none/);
+  assert.match(root, /scroll-padding-top: /);
+  for (const element of ["html", "body"]) {
+    const canvas = cssBlock(css, `${element}:has(.landing-navbar)`).content;
+    assert.match(canvas, /background-color: var\(--studio-dark\)/);
+  }
+});
+
 test("the hero keeps a single interactive stage at every size", () => {
   const html = renderToStaticMarkup(React.createElement(LandingHero));
   assert.equal(html.match(/id="slide-demo"/g)?.length, 1);
@@ -74,6 +90,7 @@ test("hero focus follows scroll both ways, releases controls and respects reduce
   const motion = Object.assign(new EventTarget(), { matches: true });
   let frame, target;
   const browser = Object.assign(new EventTarget(), {
+    document: { querySelector: () => ({ offsetHeight: 96 }) },
     scrollY: 0, innerHeight: 800, matchMedia: () => motion,
     requestAnimationFrame(fn) { frame = fn; return 1; },
     cancelAnimationFrame() { frame = undefined; },
@@ -106,6 +123,9 @@ test("hero focus follows scroll both ways, releases controls and respects reduce
     frame();
   }
   assert.equal(style.get("--focus"), "0");
+  assert.equal(style.get("--pin"), "96px");
+  assert.equal(style.get("--nav-height"), "96px");
+  assert.equal(style.get("--stage-top"), "-54px");
   assert.equal(controller.focus(), true);
   scroll(target / 2);
   assert.ok(Number(style.get("--focus")) > 0 && Number(style.get("--focus")) < 1);
@@ -209,10 +229,14 @@ function demoBrowser(t) {
     }
   }
   const browser = Object.assign(new EventTarget(), {
+    document: { querySelector: () => ({ offsetHeight: 110 }) },
     isSecureContext: true, AudioContext, AudioWorkletNode,
     matchMedia() { return { matches: false }; },
     IntersectionObserver: class {
-      constructor(callback) { this.callback = callback; }
+      constructor(callback, options) {
+        assert.equal(options.rootMargin, "-110px 0px 0px");
+        this.callback = callback;
+      }
       observe() { observers.add(this.callback); }
       disconnect() { observers.delete(this.callback); }
     },
@@ -571,6 +595,7 @@ test("the walkthrough holds each step through small scrolls and releases on redu
   const motion = Object.assign(new EventTarget(), { matches: true });
   let frame, effect, selected = null;
   const browser = Object.assign(new EventTarget(), {
+    document: { querySelector: () => ({ offsetHeight: 92 }) },
     innerHeight: 720,
     scrollBy({ top }) { distance += top; },
     matchMedia: () => motion,
@@ -587,8 +612,8 @@ test("the walkthrough holds each step through small scrolls and releases on redu
   let distance = 0;
   const track = {
     getBoundingClientRect: () => ({
-      top: 140 - distance,
-      bottom: 580 - distance + (parseFloat(style.get("--how-travel")) || 0),
+      top: 186 - distance,
+      bottom: 626 - distance + (parseFloat(style.get("--how-travel")) || 0),
     }),
     style: { setProperty: style.set.bind(style), removeProperty: style.delete.bind(style) },
   };
@@ -602,6 +627,7 @@ test("the walkthrough holds each step through small scrolls and releases on redu
   HowItWorks();
   const dispose = effect();
   assert.equal(selected, 0);
+  assert.equal(style.get("--how-top"), "186px");
   const travel = parseFloat(style.get("--how-travel"));
   const stride = travel / (walkthroughTitles.length - 1);
   assert.ok(stride >= browser.innerHeight * 0.55 && stride <= browser.innerHeight * 0.65);

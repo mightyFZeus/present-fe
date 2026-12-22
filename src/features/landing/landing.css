@@ -1,3 +1,18 @@
+/* Keep the browser canvas dark during elastic scrolling, only on the homepage. */
+html:has(.landing-navbar) {
+  background-color: var(--studio-dark);
+  overscroll-behavior-y: none;
+  scroll-padding-top: 92px;
+}
+body:has(.landing-navbar) { background-color: var(--studio-dark); }
+.landing-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--studio-dark) var(--studio-grain);
+  box-shadow: 0 1px var(--landing-line);
+}
+
 .present-landing {
   --landing-canvas: var(--studio-ink);
   --art-green: #286d56;
@@ -727,6 +742,7 @@
   .landing-navigation, .landing-footer-bar nav { gap: 16px; font-size: .86rem; }
 }
 @media (max-width: 760px) {
+  html:has(.landing-navbar) { scroll-padding-top: 110px; }
   .landing-shell { width: min(90%, 610px); }
   .landing-header { position: relative; padding-block: 14px 0; flex-wrap: wrap; gap: 8px; }
   .landing-navigation { flex-basis: 100%; gap: 4px; justify-content: space-between; font-size: clamp(.77rem, 3.4vw, .9rem); }
@@ -801,7 +817,12 @@
   /* The demo keeps its place in the grid while its frame opens over the hero. */
   .landing-hero[data-expand] { overflow: clip; }
   .landing-hero::after { content: ""; display: block; height: var(--travel, 0px); }
-  [data-expand] .hero-pin { position: sticky; top: var(--pin); min-height: 100dvh; }
+  [data-expand] .hero-pin {
+    --demo-height: calc(100dvh - var(--nav-height));
+    position: sticky;
+    top: var(--pin);
+    min-height: var(--demo-height);
+  }
   [data-expand] :is(.landing-hero-copy, .landing-hero-note) {
     opacity: clamp(0, 1 - 3 * var(--focus), 1);
     translate: 0 calc(-14vh * var(--focus));
@@ -818,7 +839,7 @@
     justify-content: center;
     translate: calc(var(--stage-left) * var(--focus)) calc(var(--stage-top) * var(--focus));
     width: calc(100% + (var(--stage-width) - 100%) * var(--focus));
-    height: calc(100% + (100dvh - 100%) * var(--focus));
+    height: calc(100% + (var(--demo-height) - 100%) * var(--focus));
     border-radius: calc(24px * var(--remaining));
     border-color: oklch(.87 .03 165 / calc(.08 * var(--remaining)));
     padding-top: calc(clamp(20px, 2.15vw, 32px) * var(--remaining) + 2.5dvh * var(--focus));

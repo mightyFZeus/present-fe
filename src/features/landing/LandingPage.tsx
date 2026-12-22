@@ -18,7 +18,9 @@ export function LandingPage() {
   ].join(" ")}>
     <a className="landing-skip-link" href="#main-content">Skip to content</a>
     <LandingMotion />
-    <LandingHeader />
+    <div className="landing-navbar">
+      <LandingHeader />
+    </div>
     <main id="main-content" tabIndex={-1}>
       <LandingHero />
       <LandingBenefits />

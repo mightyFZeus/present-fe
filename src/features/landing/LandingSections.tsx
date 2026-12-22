@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { landingViewport } from "./landingViewport";
 import {
   CommandArt, ControlsArt, FollowArt, MicrophoneArt, PreviewArt, TranscriptArt, UploadArt,
 } from "./WalkthroughArt";
@@ -81,8 +82,9 @@ export function HowItWorks() {
     function layout() {
       stopFollowing();
       const bottom = container.getBoundingClientRect().bottom;
-      const top = Math.min(160, (window.innerHeight - panel.offsetHeight) / 2);
-      if (!motion.matches || top < 24) {
+      const viewport = landingViewport();
+      const gap = Math.min(160, (viewport.height - panel.offsetHeight) / 2);
+      if (!motion.matches || gap < 24) {
         container.style.removeProperty("--how-top");
         container.style.removeProperty("--how-travel");
         select((current) => current ?? 0);
@@ -90,6 +92,7 @@ export function HowItWorks() {
         lastStep = -1;
       } else {
         // Pin between step centers, leaving time to read the first and last steps.
+        const top = viewport.top + gap;
         const stride = Math.min(window.innerHeight * 0.6, 495);
         pinned.current = { top, stride };
         container.style.setProperty("--how-travel", stride * (steps.length - 1) + "px");
