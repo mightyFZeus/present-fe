@@ -40,7 +40,7 @@
 .landing-brand, .landing-navigation, .landing-footer-bar nav, .landing-navigation a,
 .landing-primary-link, .landing-secondary-link, .landing-hero-actions, .landing-hero-note,
 .landing-hero-note span, .demo-console { display: flex; align-items: center; }
-.landing-brand { gap: 8px; font-size: 1.375rem; font-weight: 750; letter-spacing: -.035em; }
+.landing-brand { gap: 8px; font: 400 1.75rem/1 var(--font-display); }
 .landing-brand img { background: transparent !important; }
 .landing-navigation, .landing-footer-bar nav {
   gap: clamp(20px, 3vw, 52px);
@@ -731,7 +731,7 @@
   .landing-header { position: relative; padding-block: 14px 0; flex-wrap: wrap; gap: 8px; }
   .landing-navigation { flex-basis: 100%; gap: 4px; justify-content: space-between; font-size: clamp(.77rem, 3.4vw, .9rem); }
   .landing-header .landing-sign-in { position: absolute; right: 0; top: 14px; min-height: 44px; }
-  .landing-brand { font-size: 1.2rem; gap: 5px; min-height: 44px; }
+  .landing-brand { font-size: 1.5rem; gap: 5px; min-height: 44px; }
   .landing-brand img { width: 30px; height: 30px; }
   .landing-sign-in { gap: 8px; padding: 7px 8px 7px 14px; font-size: .875rem; }
   .hero-layout { padding-top: 26px; gap: 26px; }

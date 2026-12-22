@@ -20,9 +20,7 @@ main.auth-page > .auth-pending { color: var(--studio-cream); }
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -.04em;
+  font: 400 1.75rem/1 var(--font-display);
   margin-bottom: 24px;
 }
 .auth-page .auth-login h1 {

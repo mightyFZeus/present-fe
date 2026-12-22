@@ -1,6 +1,6 @@
 .present-workspace { min-height: 100dvh; }
 .workspace-header { height: 64px; box-sizing: border-box; display: flex; align-items: center; gap: 24px; padding: 8px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-size: 19px; font-weight: 650; text-decoration: none; letter-spacing: -0.04em; flex-shrink: 0; }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font: 400 1.75rem/1 var(--font-display); text-decoration: none; flex-shrink: 0; }
 .brand-mark { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; }
 .workspace-context { color: var(--muted); font-size: 14px; padding-left: 24px; border-left: 1px solid var(--line); }
 .header-meta { margin-left: auto; display: flex; align-items: center; gap: 24px; min-width: 0; }
@@ -148,7 +148,7 @@
   .workspace-context, .signed-out-label, .account-name { display: none; }
   .header-meta { gap: 4px; }
   .backend-status { font-size: 12px; }
-  .brand { font-size: 18px; gap: 7px; }
+  .brand { font-size: 1.5rem; gap: 7px; }
   .deck-sidebar { display: flex; padding: 20px 16px; gap: 20px; }
   .sign-in-area > p, .file-hint, .drop-hint, .has-deck .file-hint, .supporting, .deck-details, .preparation-status, .section-heading > span { font-size: 14px; }
   .upload-drop { padding: 18px 14px; }
@@ -382,7 +382,6 @@
   background: var(--studio-dark) var(--studio-grain);
 }
 .workspace-header :focus-visible, .saved-heading :focus-visible { outline-color: var(--studio-mint); }
-.workspace-header .brand { font-size: 21px; }
 .workspace-header .icon-button:hover:not(:disabled) { color: var(--ink); background: var(--surface-muted); }
 .present-library { overflow-x: clip; }
 .library-main { width: min(100%, 1410px); padding: 0 48px 80px; }
