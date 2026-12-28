@@ -71,8 +71,7 @@ major feature space: less clicker/operator coordination, live voice following
 from deck context, supported numbered/topic commands, existing-deck preparation,
 Hold/Resume/Stop/manual override and focused presentation view. The hero shows a recording
 of the Noonpot pitch with its on-screen transcript. Visitors can play it without
-microphone access. The Try with your mic link goes straight to the sample deck
-below the video. It does not start listening.
+microphone access. The interactive sample deck sits below the video.
 The three setup steps follow the sample. Show the phone microphone, manual controls
 and use cases before explaining storage encryption and workspace permissions.
 In Try it yourself, visitors can select a reply or use Try with mic to start a

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, AudioLines, Files, LockKeyhole, Mic, Play } from "lucide-react";
+import { ArrowUpRight, AudioLines, Play } from "lucide-react";
 import { bindHeroFocus } from "./heroFocus";
 
 export function LandingHero() {
@@ -58,16 +58,6 @@ export function LandingHero() {
             <button type="button" className="landing-secondary-link" onClick={showDemo} aria-controls="slide-demo">
               Watch the demo <Play size={16} fill="currentColor" aria-hidden="true" />
             </button>
-            <div className="hero-try">
-              <a href="#off-script" onClick={() => player.current?.pause()}>
-                <Mic size={17} aria-hidden="true" />Try with your mic
-              </a>
-              <span>No sign-in needed</span>
-            </div>
-          </div>
-          <div className="landing-hero-note">
-            <span><LockKeyhole size={16} aria-hidden="true" />Encrypted document storage</span>
-            <span><Files size={16} aria-hidden="true" />PDF, PowerPoint and more</span>
           </div>
         </div>
         <div className="hero-stage-slot" ref={slot}>

@@ -100,8 +100,8 @@ The hero pairs the headline with the full 2304 × 1446 Noonpot recording. Keep
 the transcript at the top in view. Show only the play icon over the opening
 slide until the visitor selects the cover or Watch the demo. Use native controls
 during playback. The player expands on desktop and stays inline on smaller screens.
-Try with your mic links to Try it yourself directly below the hero. Visitors
-can tap a reply or choose to speak.
+Keep the two hero buttons together. In Try it yourself below the hero,
+visitors can tap a reply or choose to speak.
 Only start speech recognition on request and show the active mic and stop control.
 
 References: [Pewbeam](https://pewbeam.com/) for explaining speech-to-screen behavior

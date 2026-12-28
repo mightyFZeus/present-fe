@@ -88,7 +88,7 @@ test("the homepage pins the glass navigation and supports reduced transparency",
   }
 });
 
-test("the full Noonpot recording and the guest mic have separate entry points", () => {
+test("the hero keeps the recording and leaves the guest mic in the interactive demo", () => {
   const html = renderToStaticMarkup(React.createElement(LandingHero));
   assert.equal(html.match(/id="slide-demo"/g)?.length, 1);
   assert.equal(html.match(/aria-controls="slide-demo"/g)?.length, 2);
@@ -97,7 +97,7 @@ test("the full Noonpot recording and the guest mic have separate entry points", 
   assert.match(html, /poster="\/landing\/noonpot-poster\.webp"/);
   assert.match(html, /src="\/landing\/noonpot-demo\.mp4"/);
   assert.match(html, /<track kind="captions"[^>]*src="\/landing\/noonpot-en\.vtt"/);
-  assert.doesNotMatch(html, /autoPlay|muted|default=""|Try with mic|Fundamentals of Lighting/i);
+  assert.doesNotMatch(html, /autoPlay|muted|default=""|Fundamentals of Lighting/i);
   assert.match(html, /width="2304" height="1446"/);
   assert.match(html, /on-screen transcript/);
   assert.match(html, /hero-preview-caption.*Staff pay the kitchen directly for their food/);
@@ -106,10 +106,10 @@ test("the full Noonpot recording and the guest mic have separate entry points", 
   assert.match(cover, /aria-label="Play the Noonpot demo"/);
   assert.match(cover, /<svg /);
   assert.equal(cover.replace(/<[^>]+>/g, "").trim(), "");
-  assert.match(html, /href="#off-script"[^>]*>.*Try with your mic<\/a>/);
-  assert.match(html, /No sign-in needed/);
   assert.match(html, /Start presenting free/);
-  assert.match(html, /Encrypted document storage/);
+  assert.match(html, /Watch the demo/);
+  assert.doesNotMatch(html, /href="#off-script"|Try with (?:your )?mic|No sign-in needed/);
+  assert.doesNotMatch(html, /Encrypted document storage|PDF, PowerPoint and more/);
   const demo = renderToStaticMarkup(React.createElement(AutomaticFollowingSection));
   assert.match(demo, /id="off-script"[^>]*tabIndex="-1"/i);
   assert.match(demo, /Try with mic/);
@@ -125,7 +125,6 @@ test("both hero play buttons start the same player and hand it keyboard focus", 
   const controls = nodes(tree, (node) => node.props?.["aria-controls"] === video.props.id);
   const player = {
     play: t.mock.fn(async () => {}),
-    pause: t.mock.fn(),
     focus: t.mock.fn(),
     scrollIntoView: t.mock.fn(),
   };
@@ -141,8 +140,6 @@ test("both hero play buttons start the same player and hand it keyboard focus", 
   assert.equal(player.focus.mock.callCount(), 2);
   assert.equal(player.scrollIntoView.mock.calls[0].arguments[0].behavior, "instant");
   assert.equal(setStatus.mock.calls.at(-1).arguments[0], "active");
-  nodes(tree, (node) => node.props?.href === "#off-script")[0].props.onClick();
-  assert.equal(player.pause.mock.callCount(), 1);
   video.props.onError();
   assert.equal(setStatus.mock.calls.at(-1).arguments[0], "failed");
 });
