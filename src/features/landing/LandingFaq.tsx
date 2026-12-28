@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 const questions = [
   {
     title: "Can I try Klydie for free?",
-    answer: "Yes. Try the sample slides here without signing in. Use the Free plan to present your own document.",
+    answer: "Yes. Try the sample slides here without signing in. For your own documents, sign in to see your credit balance. You can buy credits without a subscription.",
   },
   {
     title: "What can I upload?",
@@ -19,7 +19,7 @@ const questions = [
   },
   {
     title: "Can I use my phone as a microphone?",
-    answer: "Yes. Select Use phone as microphone on your laptop. Scan the QR code and approve the connection if the numbers match. Enable your phone mic and start following. Some browsers pause the mic when you lock the screen or switch apps.",
+    answer: "Yes. Choose Use phone as microphone on your laptop. Scan the QR code and approve only if the numbers match. With a direct connection, you can control following from your phone too.",
   },
   {
     title: "When is my microphone on?",

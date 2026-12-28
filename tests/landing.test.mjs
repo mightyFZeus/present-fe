@@ -28,7 +28,10 @@ test("Klydie uses the new public domain and logo for search and sharing", () => 
   assert.equal(homepageStructuredData["@graph"][0].logo.url, "https://klydie.com/logos/klydie-mark.png");
   assert.ok(readFileSync(new URL("../public" + siteMarkPath, import.meta.url)).length);
   assert.equal(robots().sitemap, "https://klydie.com/sitemap.xml");
-  assert.deepEqual(sitemap().map(({ url }) => url), ["https://klydie.com/", "https://klydie.com/pricing"]);
+  assert.deepEqual(sitemap().map(({ url }) => url), [
+    "https://klydie.com/", "https://klydie.com/pricing", "https://klydie.com/support",
+    "https://klydie.com/privacy", "https://klydie.com/terms",
+  ]);
 });
 
 function nodes(tree, predicate) {
@@ -97,6 +100,7 @@ test("the full Noonpot recording and the guest mic have separate entry points", 
   assert.doesNotMatch(html, /autoPlay|muted|default=""|Try with mic|Fundamentals of Lighting/i);
   assert.match(html, /width="2304" height="1446"/);
   assert.match(html, /on-screen transcript/);
+  assert.match(html, /hero-preview-caption.*Staff pay the kitchen directly for their food/);
   const cover = html.match(/<button class="hero-video-play".*?<\/button>/)?.[0];
   assert.ok(cover);
   assert.match(cover, /aria-label="Play the Noonpot demo"/);
@@ -464,10 +468,36 @@ test("each lighting topic uses its own drawing in the preview and filmstrip", ()
 
 test("the phone preview explains pairing without opening a device or using the room photograph", () => {
   const html = renderToStaticMarkup(React.createElement(LandingBenefits));
-  assert.match(html, /role="img" aria-label="[^"]*phone screen/);
-  assert.match(html, /If the numbers match, approve/);
+  assert.match(html, /role="img"[^>]*aria-label="[^"]*phone screen/);
+  assert.match(html, /Scan the QR code.*Tap Connect phone/);
+  assert.match(html, /Check the four digits.*Approve only if both screens match/);
+  assert.match(html, /Enable your microphone.*connected directly.*start, pause, resume or stop following from your phone/);
   assert.match(html, /screen unlocked/);
-  assert.doesNotMatch(html, /presentation-room|<button|<audio|<video/);
+  assert.doesNotMatch(html, /presentation-room|<audio|<video/);
+  assert.equal(html.match(/aria-controls="pairing-preview"/g)?.length, 3);
+  assert.match(html, /Scan to connect/);
+});
+
+test("phone walkthrough advances the illustrated devices together without pairing", (t) => {
+  let step = 0;
+  const previous = globalThis.window;
+  globalThis.window = { matchMedia: () => ({ matches: false }) };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  t.mock.method(React, "useState", () => [step, (next) => { step = next; }]);
+  for (const [index, expected] of [
+    /Scan to connect.*Connect phone/,
+    /48 26.*Approve phone.*48 26.*Waiting for approval/,
+    /Following.*Phone mic on/,
+  ].entries()) {
+    const controls = nodes(LandingBenefits(), (node) => node.type === "button");
+    controls[index].props.onClick();
+    const html = renderToStaticMarkup(LandingBenefits());
+    assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
+    assert.match(html.slice(html.indexOf('id="pairing-preview"')), expected);
+  }
 });
 
 test("off-script replies jump by topic, hold an unclear match and return to the main slide", (t) => {
@@ -497,7 +527,8 @@ test("off-script replies jump by topic, hold an unclear match and return to the 
   click("lamp");
   assert.match(status(), /Slide 2 to Slide 3 Task lighting/);
   click("good question");
-  assert.match(status(), /Still on slide 3. Task lighting/);
+  assert.match(status(), /Still on slide 3. Task lighting. No new topic/);
+  assert.equal(nodes(AutomaticFollowingSection(), (node) => node.props?.["data-current"] === true).length, 1);
   click("Return to main");
   assert.match(status(), /Main slide 5 Saving energy/);
   assert.ok(buttons().every((node) => !node.props["aria-pressed"]));

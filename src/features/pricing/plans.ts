@@ -1,12 +1,12 @@
+export const creditsPerLiveMinute = 5;
+
 export const pricingPlans = [
   {
     name: "Free",
     audience: "New presenters",
     price: 0,
-    credits: 180,
-    pages: 30,
-    liveMinutes: 30,
-    description: "Prepare a deck and try voice following.",
+    credits: null,
+    description: "Try the sample slides or sign in to see your available credits.",
     featured: false,
   },
   {
@@ -15,7 +15,6 @@ export const pricingPlans = [
     price: 7000,
     credits: 1000,
     pages: 100,
-    liveMinutes: 180,
     description: "Practice and present from your own workspace.",
     featured: false,
   },
@@ -25,7 +24,6 @@ export const pricingPlans = [
     price: 15000,
     credits: 2400,
     pages: 300,
-    liveMinutes: 420,
     description: "Invite up to 2 members to present decks you assign.",
     featured: true,
   },
@@ -35,7 +33,6 @@ export const pricingPlans = [
     price: 30000,
     credits: 5200,
     pages: 700,
-    liveMinutes: 900,
     description: "Invite up to 5 members to present decks you assign.",
     featured: false,
   },

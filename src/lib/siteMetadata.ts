@@ -4,7 +4,7 @@ export const siteOrigin = "https://klydie.com";
 export const siteName = "Klydie";
 export const siteMarkPath = "/logos/klydie-mark.png";
 export const siteMarkSize = 192;
-export const publicPagePaths = ["/", "/pricing"] as const;
+export const publicPagePaths = ["/", "/pricing", "/support", "/privacy", "/terms"] as const;
 
 export const homeDescription =
   "Klydie is a voice-controlled presentation app. Upload a PDF or PowerPoint and speak naturally. Klydie matches your words to the right slide as you present.";

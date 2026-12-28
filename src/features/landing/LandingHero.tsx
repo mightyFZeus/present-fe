@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Files, LockKeyhole, Mic, Play } from "lucide-react";
+import { ArrowUpRight, AudioLines, Files, LockKeyhole, Mic, Play } from "lucide-react";
 import { bindHeroFocus } from "./heroFocus";
 
 export function LandingHero() {
@@ -98,6 +98,9 @@ export function LandingHero() {
             >
               <span><Play size={19} fill="currentColor" aria-hidden="true" /></span>
             </button>}
+            {status === "ready" && <span className="hero-preview-caption" aria-hidden="true">
+              <AudioLines aria-hidden="true" />Staff pay the kitchen directly for their food.
+            </span>}
             {status === "failed" && <p role="alert">
               The demo couldn’t load. <a href="/landing/noonpot-demo.mp4">Open the video directly</a>.
             </p>}

@@ -12,7 +12,7 @@ const replies = [
 ] as const;
 type Reply = typeof replies[number];
 type Slide = 2 | 3 | 5;
-type Demo = { from: Slide; slide: Slide; reply: Reply | null };
+type Demo = { from: Slide; slide: Slide; reply: Reply | null; voice?: boolean };
 const main = 5;
 const firstExample = { from: main, slide: replies[0].slide, reply: replies[0] } as const;
 
@@ -25,6 +25,8 @@ export function AutomaticFollowingSection() {
     ? `Still on slide ${slide}.`
     : slide === main ? "Main slide 5" : `Slide ${slide}`;
   const untouched = demo === null;
+  const match = !demo?.reply ? "Starting slide"
+    : demo.reply.slide === null ? "No new topic" : "Topic matched";
 
   const mic = useDemoMicrophone("replies", (button) => {
     document.querySelector<HTMLVideoElement>("video#slide-demo")?.pause();
@@ -38,7 +40,7 @@ export function AutomaticFollowingSection() {
     if (!reply) return;
     setDemo((previous) => {
       const from = previous?.slide ?? main;
-      return { from, slide: reply.slide ?? from, reply };
+      return { from, slide: reply.slide ?? from, reply, voice: true };
     });
   });
 
@@ -66,7 +68,7 @@ export function AutomaticFollowingSection() {
 
   function choose(reply: Reply) {
     if (mic.active) mic.stop();
-    if (reply !== demo?.reply) setDemo({ from: slide, slide: reply.slide ?? slide, reply });
+    if (demo?.voice || reply !== demo?.reply) setDemo({ from: slide, slide: reply.slide ?? slide, reply });
     if (preview.current && window.matchMedia("(max-width: 760px)").matches) {
       preview.current.scrollIntoView({
         block: "nearest",
@@ -98,8 +100,19 @@ export function AutomaticFollowingSection() {
       </div>
     </div>
     <figure className="following-demo" ref={preview} aria-label="Slide matching demo">
+      <div className="match-preview">
+        <AudioLines size={18} aria-hidden="true" />
+        <span>{!demo?.reply ? "How would you light a room?"
+          : demo.voice ? "Voice demo" : `“${demo.reply.line}”`}</span>
+        <span>{match}</span>
+      </div>
       <div className="following-deck" id="following-slide">
         <LightingSlide key={slide} page={slide} />
+      </div>
+      <div className="match-slides" aria-hidden="true">
+        {([2, 3, 5] as const).map((page) => <span key={page} data-current={slide === page}>
+          <span>0{page}</span> {lightingTitle(page)}
+        </span>)}
       </div>
       <figcaption>
         <span role="status" aria-atomic="true">
@@ -108,7 +121,7 @@ export function AutomaticFollowingSection() {
             <span className="sr-only"> to </span>
           </>}
           {status}
-          <span className="sr-only"> {lightingTitle(slide)}</span>
+          <span className="sr-only"> {lightingTitle(slide)}. {match}.</span>
         </span>
         <button type="button" aria-controls="following-slide"
           onClick={() => {

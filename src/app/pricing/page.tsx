@@ -4,7 +4,7 @@ import { publicPageMetadata } from "@/lib/siteMetadata";
 export const metadata = publicPageMetadata(
   "/pricing",
   "Pricing | Klydie",
-  "Compare monthly and yearly prices, monthly credit allowances and workspace sizes for each Klydie plan.",
+  "Compare monthly prices, live presentation hours, document pages and team sizes. Try Klydie or ask about a custom plan.",
 );
 
 export default function Pricing() { return <PricingPage />; }

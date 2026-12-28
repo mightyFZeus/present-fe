@@ -9,82 +9,49 @@ load.extensions[".css"] = () => {};
 const { PricingPage, pricingPlans } = load("../src/features/pricing/PricingPage.tsx");
 const { metadata } = load("../src/app/pricing/page.tsx");
 
-test("pricing uses the same sticky glass navbar as the homepage", () => {
+test("pricing uses the public header and groups all plans on the homepage paper background", () => {
   const html = renderToStaticMarkup(React.createElement(PricingPage));
   assert.match(html, /class="landing-navbar"><header[^>]*class="landing-shell landing-header"/);
+  assert.match(html, /class="public-intro" data-page="pricing"/);
+  assert.match(html, /class="landing-paper"><section class="landing-shell pricing-plans-section"/);
+  assert.equal(html.match(/<article class="pricing-plan"/g)?.length, 5);
 });
 
-test("pricing uses the planned monthly prices, credits, and examples", () => {
-  assert.deepEqual(
-    pricingPlans.map(({ name, price, credits, pages, liveMinutes }) => (
-      [name, price, credits, pages, liveMinutes]
-    )),
-    [
-      ["Free", 0, 180, 30, 30],
-      ["Starter", 7000, 1000, 100, 180],
-      ["Pro", 15000, 2400, 300, 420],
-      ["Business", 30000, 5200, 700, 900],
-    ],
-  );
-  for (const { credits, pages, liveMinutes } of pricingPlans) {
-    assert.equal(pages + liveMinutes * 5, credits);
-  }
-
+test("monthly plans show matching live time, pages, credits and the full live budget", () => {
   const html = renderToStaticMarkup(React.createElement(PricingPage));
-  for (const value of [
-    "₦0", "₦7,000", "₦15,000", "₦30,000", "180", "1,000", "2,400", "5,200",
-    "30 pages + 30 live minutes", "100 pages + 3 live hours",
-    "300 pages + 7 live hours", "700 pages + 15 live hours",
-    "Custom", "By quote", "Agreed allowance",
-  ]) {
-    assert.ok(html.includes(value), value);
+  assert.deepEqual(pricingPlans.map(({ name, price, credits }) => [name, price, credits]), [
+    ["Free", 0, null], ["Starter", 7000, 1000], ["Pro", 15000, 2400], ["Business", 30000, 5200],
+  ]);
+  for (const { name, pages, credits, price } of pricingPlans.slice(1)) {
+    const card = html.split('data-plan="' + name + '"')[1].split("</article>")[0];
+    const hours = (credits - pages) / (5 * 60);
+    assert.ok(card.includes(hours + " hours live + " + pages + " pages"));
+    assert.ok(card.includes(credits.toLocaleString("en-NG") + " credits per month"));
+    assert.ok(card.includes("₦" + price.toLocaleString("en-NG")));
   }
-  assert.match(html, /<th scope="row">Monthly price<\/th>/);
-  assert.match(html, /<th scope="row">Monthly credits<\/th>/);
+  assert.match(html, /Live time with prepared slides.*3 hours 20 min.*8 hours.*17 hours 20 min/);
+  assert.match(html, /1 credit per page.*5 credits per live minute/);
+  assert.doesNotMatch(html, /180 credits|30 live minutes|5% off|Yearly|plan-switch/i);
+  assert.match(metadata.description, /live presentation hours/);
 });
 
-test("pricing preserves trial details and plan questions without a credit-rate section", () => {
+test("pricing keeps monthly checkout and offers a real sales contact in both views", () => {
   const html = renderToStaticMarkup(React.createElement(PricingPage));
-  assert.match(html, /Monthly pricing/);
-  assert.doesNotMatch(html, /How credits work|1 credit per page|5 credits per live minute/);
-  assert.match(html, /Compare plans/);
   assert.match(html, /Pricing questions/);
-  assert.match(html, /The current trial uses separate credit rates/);
-  assert.match(html, /Unused subscription credits expire at the end of each billing cycle/);
-  for (const plan of ["starter", "pro", "business"]) {
-    assert.ok(html.includes(`href="/billing?plan=${plan}"`));
-  }
-  assert.doesNotMatch(html, /Paid plans coming soon/);
+  assert.ok(html.includes('href="/#off-script">Try the voice demo'));
+  assert.match(html, /Trial credit rates can differ/);
+  assert.match(html, /Unused plan credits expire/);
+  assert.match(html, /Can I reuse a deck I have already prepared/);
   assert.match(html, /href="\/login"[^>]*>Start free/);
-  assert.doesNotMatch(html, /href="[^"]*(checkout|subscribe|mailto:)/);
-  assert.match(html, /href="\/#features"/);
-  assert.equal([...html.matchAll(/href="\/pricing"[^>]*>Pricing</g)].length, 2);
-  assert.match(metadata.description, /monthly credit allowances/);
+  assert.equal((html.match(/href="mailto:admin@klydie\.com\?subject=Klydie%20custom%20plan%20inquiry">Contact sales/g) ?? []).length, 2);
+  for (const plan of ["starter", "pro", "business"]) {
+    assert.equal(html.split(`href="/billing?plan=${plan}"`).length - 1, 2);
+  }
 });
-
 
 test("pricing distinguishes the Pro, Business and Custom member limits", () => {
   const html = renderToStaticMarkup(React.createElement(PricingPage));
   assert.match(html, /Invite up to 2 members to present decks you assign/);
   assert.match(html, /Invite up to 5 members to present decks you assign/);
   assert.match(html, /<th scope="row">Invited workspace members<\/th>.*?<td>Up to 2<\/td><td>Up to 5<\/td><td>Agreed limit<\/td>/);
-});
-
-test("the plan switch keeps examples and monthly checkout alongside yearly pricing", () => {
-  const html = renderToStaticMarkup(React.createElement(PricingPage));
-  assert.equal((html.match(/type="radio"/g) ?? []).length, 3);
-  assert.match(html, /Example usage/);
-  assert.match(html, /id="questions"/);
-  assert.match(html, /Can I reuse a deck I have already prepared/);
-  assert.match(html, /value="year"/);
-  assert.match(html, /5% off/);
-  assert.match(html, /Checkout is currently monthly only/);
-  assert.doesNotMatch(html, /Pay annually/);
-  for (const [total, saving] of [["₦79,800", "₦4,200"], ["₦171,000", "₦9,000"], ["₦342,000", "₦18,000"]]) {
-    assert.equal(html.split(total).length - 1, 3, "the card, comparison header and row agree");
-    assert.ok(html.includes(`Save ${saving}`));
-  }
-  for (const plan of ["starter", "pro", "business"]) {
-    assert.equal(html.split(`href="/billing?plan=${plan}"`).length - 1, 2);
-  }
 });

@@ -95,3 +95,14 @@ main.auth-page > .auth-pending { color: var(--studio-cream); }
 }
 .auth-page :is(.auth-login, .billing-sign-in > div) :is(.auth-google-sign-in, .auth-error) + .auth-retry:hover { background: var(--accent); }
 .auth-login .workspace-auth-form input { border-radius: 12px; }
+
+.auth-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  justify-content: center;
+  margin-top: 16px;
+  font-size: .85rem;
+  color: var(--accent);
+}
+.auth-help a { align-content: center; min-height: 44px; text-decoration: underline; text-underline-offset: .2em; }

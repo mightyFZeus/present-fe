@@ -11,7 +11,7 @@ export function LandingHeader({ workspace }: { workspace?: string } = {}) {
       <Link href="/#how-it-works" className="landing-how-link">How it works</Link>
       <Link href="/#features" className="landing-features-link">Features</Link>
       <Link href="/pricing">Pricing</Link>
-      <Link href="/#questions" className="landing-questions-link">Questions</Link>
+      <Link href="/support">Support</Link>
       <Link href={workspace ?? "/login"} className="landing-sign-in">{workspace ? "Workspace" : "Log in"} <ArrowUpRight size={16} aria-hidden="true" /></Link>
     </nav>
   </header>;

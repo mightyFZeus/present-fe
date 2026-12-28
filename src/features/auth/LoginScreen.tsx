@@ -17,6 +17,11 @@ export function LoginScreen() {
       <Link href="/" className="auth-brand" aria-label="Klydie home"><BrandMark /><span>Klydie</span></Link>
       <h1 id="login-title">Sign in to your <em>workspace</em></h1>
       {status === "unauthenticated" ? <><GoogleSignIn /><PasswordSignIn /></> : <p className="auth-pending" role="status">{status === "restoring" ? "Checking your sign-in…" : "Opening your workspace…"}</p>}
+      <nav className="auth-help" aria-label="Help and policies">
+        <Link href="/support">Support</Link>
+        <Link href="/privacy">Privacy policy</Link>
+        <Link href="/terms">Terms of use</Link>
+      </nav>
     </section>
   </main>;
 }

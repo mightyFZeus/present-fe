@@ -17,6 +17,9 @@ export function LandingFooter({ compact = false, workspace }: { compact?: boolea
         <Link href="/#features">Features</Link>
         <Link href="/#questions">Questions</Link>
         <Link href="/pricing">Pricing</Link>
+        <Link href="/support">Support</Link>
+        <Link href="/privacy">Privacy policy</Link>
+        <Link href="/terms">Terms of use</Link>
         <Link href={workspace ?? "/login"}>Workspace</Link>
       </nav>
     </div>
