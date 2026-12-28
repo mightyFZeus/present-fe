@@ -67,8 +67,9 @@ frontend/API pair such as `app.example.com` and `api.example.com` in production.
 ## Product and API behavior
 
 The public page explains live voice following and supported number/topic commands.
-Its Manrope/Petrona fonts are self-hosted and scoped to the landing page. Native
-buttons work without a mic. The hero and Go off script share a five-minute guest demo.
+Its Manrope/Petrona fonts are self-hosted and scoped to the landing page.
+The Noonpot hero video plays on request without a microphone. In Try it yourself,
+visitors can tap a reply or start a five-minute guest demo with their microphone.
 After permission, the browser streams audio through the Klydie API to ElevenLabs.
 The API returns only demo events for the sample slides. See [the demo setup](docs/web-workspace.md).
 

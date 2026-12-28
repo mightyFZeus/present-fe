@@ -1,10 +1,36 @@
 "use client";
 
-import { Mic, MicOff } from "lucide-react";
+import { Mic, MicOff, Pause, Play, Square } from "lucide-react";
 import { MicrophoneNotice } from "@/features/audio/MicrophoneNotice";
 import { BrandMark } from "@/components/BrandMark";
 import { useEffect, useRef, useState } from "react";
+import { canRequest, type FollowAction } from "./following";
 import { PhoneInput, type PhoneState } from "./PhoneInput";
+
+export function PhoneFollowingControls({ state, command }: {
+  state: PhoneState;
+  command: (action: FollowAction) => void;
+}) {
+  const { following, pending, status } = state;
+  if (!following || following === "stopped" || following === "off") return null;
+  const held = following === "held" || following === "resumable";
+  const busy = following === "starting" || status === "permission" || !!pending;
+  const action = following === "live" ? "hold" : held ? "resume" : "start";
+  const label = pending === "stop" ? "Stopping…" : pending === "hold" ? "Holding…" :
+    busy ? "Starting…" : action === "hold" ? "Hold" : held ? "Resume" : "Start following";
+  const enabled = action === "hold" || (held && status === "paused") ||
+    (status === "ready" && canRequest(action, following));
+  return <div className="phone-following" role="group" aria-label="Following controls">
+    <button type="button" onClick={() => command(action)} disabled={busy || !enabled}>
+      {action === "hold" ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+      {label}
+    </button>
+    {canRequest("stop", following) && <button type="button" className="phone-stop"
+      onClick={() => command("stop")} disabled={!!pending} aria-label="Stop following">
+      <Square size={16} fill="currentColor" aria-hidden="true" /> Stop
+    </button>}
+  </div>;
+}
 
 export function PhonePage() {
   const meter = useRef<HTMLMeterElement>(null);
@@ -23,6 +49,8 @@ export function PhonePage() {
     return () => input.attachMeter(null);
   }, [input, active]);
   const live = state.status === "streaming";
+  const held = state.following === "held" || state.following === "resumable";
+  const starting = state.following === "starting";
   return <main className="phone-page">
     <div className="phone-card">
       <div className="phone-brand"><BrandMark /> Klydie</div>
@@ -46,21 +74,33 @@ export function PhonePage() {
           {state.status === "linking" && "Connecting audio…"}
           {state.status === "permission" && "Waiting for microphone access…"}
           {state.relay && <span>Direct audio is unavailable. Klydie will relay your audio to the presentation device during Following.</span>}
-          {state.status === "paused" && "Connected. Your microphone is off."}
-          {state.status === "ready" && "Speak to test the level. Only this phone hears you until you start Following on the presentation device."}
-          {live && "Your microphone is live. Audio goes to the presentation device for Following."}
+          {state.status === "paused" && (held
+            ? "Following is on hold. Resume turns your microphone back on."
+            : "Connected. Your microphone is off.")}
+          {starting && (live ? "Your microphone is live. Connecting to the presentation…" : "Starting Following…")}
+          {!starting && state.status === "ready" && (state.following
+            ? held ? "Your mic is ready. Resume here or on the presentation screen."
+              : "Speak to test your mic. Only this phone hears you until Following starts."
+            : "Speak to test the level. Start Following on the presentation device when you’re ready.")}
+          {live && !starting && (state.following === "live"
+            ? "Following your voice. Your microphone is live."
+            : "Your microphone is live. Audio goes to the presentation device for Following.")}
         </div>
         {active && <>
           <meter ref={meter} aria-label="Microphone level" min={0} max={1} />
-          {!live && !!state.inputs?.length && <label>Microphone
+          {!live && !starting && !state.pending && !!state.inputs?.length && <label>Microphone
             <select value={state.selected} onChange={(e) => void input.enable(e.target.value)}>
               <option value="">Phone default</option>
               {state.inputs.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || "Input " + (i + 1)}</option>)}
             </select>
           </label>}
         </>}
-        {state.status === "paused" && <button onClick={() => void input.enable()}><Mic size={18} /> Enable microphone</button>}
-        {active && <button className={live ? "phone-live" : ""} onClick={() => input.pause()}><MicOff size={18} /> Mute microphone</button>}
+        <PhoneFollowingControls state={state} command={(action) => input.command(action)} />
+        {state.status === "paused" && <button className={held ? "phone-leave" : undefined}
+          disabled={!!state.pending} onClick={() => void input.enable()}>
+          <Mic size={18} aria-hidden="true" /> {held ? "Test microphone" : "Enable microphone"}
+        </button>}
+        {active && <button className={state.following && state.following !== "off" ? "phone-leave" : live ? "phone-live" : ""} onClick={() => input.pause()}><MicOff size={18} /> Mute microphone</button>}
         <button className="phone-leave" onClick={() => input.disconnect()}>Disconnect</button>
       </>}
       {state.message && <p role="alert">{state.message}</p>}

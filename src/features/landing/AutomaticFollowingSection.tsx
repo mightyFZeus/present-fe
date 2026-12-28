@@ -3,13 +3,7 @@
 import { ArrowRight, AudioLines, Check, CornerUpLeft, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DemoMicButton, DemoMicNotice, useDemoMicrophone } from "./DemoMicrophone";
-import { LightingArt } from "./LightingArt";
-
-const slides = {
-  2: { title: "Daylight", art: "daylight" },
-  3: { title: "Task lighting", art: "lamp" },
-  5: { title: "Saving energy", art: "bulb" },
-} as const;
+import { LightingSlide, lightingTitle } from "./LightingSlide";
 
 const replies = [
   { line: "I’d let in more sun.", slide: 2 },
@@ -17,7 +11,7 @@ const replies = [
   { line: "That’s a good question.", slide: null },
 ] as const;
 type Reply = typeof replies[number];
-type Slide = keyof typeof slides;
+type Slide = 2 | 3 | 5;
 type Demo = { from: Slide; slide: Slide; reply: Reply | null };
 const main = 5;
 const firstExample = { from: main, slide: replies[0].slide, reply: replies[0] } as const;
@@ -26,7 +20,6 @@ export function AutomaticFollowingSection() {
   const preview = useRef<HTMLElement>(null);
   const [demo, setDemo] = useState<Demo | null>(null);
   const slide = demo?.slide ?? main;
-  const current = slides[slide];
   const from = demo?.from ?? main;
   const status = demo?.reply?.slide === null
     ? `Still on slide ${slide}.`
@@ -34,6 +27,7 @@ export function AutomaticFollowingSection() {
   const untouched = demo === null;
 
   const mic = useDemoMicrophone("replies", (button) => {
+    document.querySelector<HTMLVideoElement>("video#slide-demo")?.pause();
     setDemo({ from: main, slide: main, reply: null });
     if (window.matchMedia("(max-width: 760px)").matches) {
       button.scrollIntoView({ block: "center", behavior:
@@ -73,12 +67,19 @@ export function AutomaticFollowingSection() {
   function choose(reply: Reply) {
     if (mic.active) mic.stop();
     if (reply !== demo?.reply) setDemo({ from: slide, slide: reply.slide ?? slide, reply });
+    if (preview.current && window.matchMedia("(max-width: 760px)").matches) {
+      preview.current.scrollIntoView({
+        block: "nearest",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    }
   }
 
-  return <section id="off-script" className="landing-shell landing-following-section" aria-labelledby="following-title">
+  return <section id="off-script" className="landing-shell landing-following-section"
+    tabIndex={-1} aria-labelledby="following-title">
     <div className="landing-feature-copy">
-      <h2 id="following-title">Go <em>off script.</em></h2>
-      <p>Someone in the audience asks, <strong>“How would you light this room?”</strong> Choose a reply or say it into your mic. See which slide fits your answer.</p>
+      <h2 id="following-title">Try it <em>yourself.</em></h2>
+      <p>How would you light a room? Choose a reply or turn on your mic and say it. Watch which slide Klydie picks.</p>
       <div className="following-replies" role="group" aria-label="Sample replies">
         {replies.map((reply) => (
           <button type="button" key={reply.line} aria-pressed={demo?.reply === reply}
@@ -98,14 +99,7 @@ export function AutomaticFollowingSection() {
     </div>
     <figure className="following-demo" ref={preview} aria-label="Slide matching demo">
       <div className="following-deck" id="following-slide">
-        <div className="following-sheet" key={slide}>
-          <span>Slide {slide}</span>
-          <strong>{current.title}<span>.</span></strong>
-          <LightingArt subject={current.art} />
-          <div className="following-progress" aria-hidden="true">
-            {[1, 2, 3, 4, 5].map((page) => <i key={page} data-filled={page <= slide} />)}
-          </div>
-        </div>
+        <LightingSlide key={slide} page={slide} />
       </div>
       <figcaption>
         <span role="status" aria-atomic="true">
@@ -114,7 +108,7 @@ export function AutomaticFollowingSection() {
             <span className="sr-only"> to </span>
           </>}
           {status}
-          <span className="sr-only"> {current.title}</span>
+          <span className="sr-only"> {lightingTitle(slide)}</span>
         </span>
         <button type="button" aria-controls="following-slide"
           onClick={() => {
@@ -127,5 +121,8 @@ export function AutomaticFollowingSection() {
         </button>
       </figcaption>
     </figure>
+    <p className="following-commands">
+      In your own presentation, you can also say <strong>“Go to slide three”</strong> or <strong>“Next slide.”</strong>
+    </p>
   </section>;
 }

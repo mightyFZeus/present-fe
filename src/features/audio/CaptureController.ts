@@ -1,5 +1,6 @@
 import { accessIssue, microphoneIssues, type MicrophoneIssue } from "./microphoneIssues";
 import { presentationPhoneOptionsChanged } from "@/features/workspace/presentationSlice";
+import type { FollowAction } from "@/features/phoneMic/following";
 import { PhoneMicHost, canStart } from "@/features/phoneMic/PhoneMicHost";
 import type { AppStore } from "@/store/store";
 import { connectLiveSession, finishLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
@@ -53,8 +54,22 @@ export class CaptureController {
       if (this.store.getState().workspace.phone === "paused") {
         this.store.dispatch(presentationPhoneOptionsChanged(true));
       }
-    });
+    }, (action) => this.phoneAction(action));
   }
+
+  private phoneAction(action: FollowAction) {
+    if (action === "stop") return this.stop();
+    if (action === "hold") {
+      if (this.operation?.phone) this.hold();
+      return;
+    }
+    const { workspace, auth } = this.store.getState();
+    if (this.operation || workspace.phone !== "ready" || !workspace.snapshot ||
+        (typeof document !== "undefined" && document.hidden) ||
+        (!auth.browserSessionId && (auth.expiresAt ?? 0) <= Date.now())) return;
+    void this.start(true);
+  }
+
   attach() { this.unsubscribe?.(); this.unsubscribe = this.store.subscribe(() => this.sync()); }
   detach(stopTransport = true) {
     this.unsubscribe?.();
@@ -130,10 +145,11 @@ export class CaptureController {
   }
 
   // Warm the context in the click; acquire muted permission before opening a paid stream.
-  async start() {
+  async start(fromPhone = false) {
     const state = this.store.getState();
     const deck = state.workspace.deck; const snapshot = state.workspace.snapshot;
-    const ready = deck ? presentationsApi.endpoints.getPresentation.select(presentationQueryId(deck.id))(state).data?.status === "ready" : false;
+    const presentation = deck ? presentationsApi.endpoints.getPresentation.select(presentationQueryId(deck.id))(state).data : undefined;
+    const ready = presentation?.status === "ready" && presentation.canPresent !== false;
     if (!canStart(state.workspace.phone)) return;
     if (!state.auth.accessToken || !ready || !deck || !snapshot || state.live.status === "stopping") return;
     if (this.operation) this.dispose(this.operation);
@@ -154,7 +170,15 @@ export class CaptureController {
     this.store.dispatch(micChanged({ status: "permission" }));
     let requestingMicrophone = false;
     try {
-      if (!await warming || !this.valid(op)) throw new Error("Audio could not be resumed.");
+      // A phone tap is not a user gesture in the desktop browser. Some browsers
+      // leave resume() pending until the presenter interacts with that tab.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const running = fromPhone ? await Promise.race([
+        warming,
+        new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), 4000); }),
+      ]) : await warming;
+      clearTimeout(timer);
+      if (!running || !this.valid(op)) throw new Error("Audio could not be resumed.");
       requestingMicrophone = !op.phone;
       const stream = op.phone
         ? await this.phone.takeStream((frame) => this.relayFrame(op, frame))
@@ -289,7 +313,7 @@ export class CaptureController {
   }
   stop(graceful = true) {
     if (this.operation) this.dispose(this.operation);
-    this.phone.disconnect();
+    this.phone.stop();
     void this.store.dispatch(finishLiveSession({ graceful }));
     this.markHeld();
     this.store.dispatch(micChanged({ status: "off" }));

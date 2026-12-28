@@ -2,6 +2,8 @@ import type { AppStore } from "@/store/store";
 import { request } from "@/lib/api/request";
 import { unwrapData } from "@/lib/api/responseHelpers";
 import { phoneChanged, type PhoneStatus } from "@/features/workspace/workspaceSlice";
+import { currentWorkspaceId } from "@/features/workspace/workspaceScope";
+import { canRequest, type FollowAction, type FollowState } from "./following";
 import { MicLink } from "./MicLink";
 
 export function canStart(status: PhoneStatus) {
@@ -18,16 +20,54 @@ export class PhoneMicHost {
   private attempt?: AbortController;
   private release?: () => void;
   private deck?: number;
+  private generation?: number;
+  private scope = "";
+  private lastFollowing?: FollowState;
   private watching?: ReturnType<typeof setInterval>;
   private run = 0;
 
-  constructor(private store: AppStore, private interrupt: (reason: string) => void) {}
+  constructor(
+    private store: AppStore,
+    private interrupt: (reason: string) => void,
+    private control: (action: FollowAction) => void,
+  ) {}
 
   private set(status: PhoneStatus) { this.store.dispatch(phoneChanged(status)); }
   private get status() { return this.store.getState().workspace.phone; }
 
-  sync() {
-    if (this.deck !== undefined && this.deck !== this.store.getState().workspace.deckIntent) this.disconnect();
+  private following(): FollowState {
+    const { phone, mic } = this.store.getState().workspace;
+    switch (mic.status) {
+      case "permission":
+      case "connecting": return "starting";
+      case "listening": return "live";
+      case "held":
+      case "error": return phone === "ready" ? "resumable" : "held";
+      case "off": return phone === "ready" ? "ready" : "off";
+    }
+  }
+
+  sync(force = false) {
+    if (this.deck === undefined) return;
+    const { workspace, auth } = this.store.getState();
+    if (this.deck !== workspace.deckIntent || this.generation !== auth.generation || !auth.accessToken) {
+      return this.disconnect();
+    }
+    const state = this.following();
+    if ((force || this.lastFollowing !== state) && this.link?.sendControl(state)) {
+      this.lastFollowing = state;
+    }
+  }
+
+  private request(action: FollowAction) {
+    const { auth, workspace } = this.store.getState();
+    if (!this.link || this.deck !== workspace.deckIntent || this.generation !== auth.generation ||
+        this.scope !== currentWorkspaceId() || !auth.accessToken ||
+        !["paused", "ready", "starting", "streaming"].includes(workspace.phone)) return;
+    const previous = this.lastFollowing;
+    if (canRequest(action, this.following())) this.control(action);
+    // A crossed desktop action or a rejected start must release the phone's busy state.
+    if (this.link && previous === this.lastFollowing) this.sync(true);
   }
 
   async pair() {
@@ -37,6 +77,8 @@ export class PhoneMicHost {
     this.problem = "";
     const attempt = this.attempt = new AbortController();
     this.deck = workspace.deckIntent;
+    this.generation = auth.generation;
+    this.scope = currentWorkspaceId();
     const runtime = this.store.resources;
     this.release = runtime.registerCleanup("session", () => this.disconnect());
     this.set("pairing");
@@ -51,6 +93,8 @@ export class PhoneMicHost {
       this.expiresAt = Date.parse(data.expiresAt);
       this.link = new MicLink("host", data.ticket, runtime.origin, runtime.socketFactory, {
         event: (type, value) => this.event(type, value),
+        controlsReady: () => this.sync(true),
+        command: (action) => this.request(action),
         audio: (frame) => { if (this.status === "streaming") this.consume?.(frame); },
         lost: this.lost,
       });
@@ -106,6 +150,8 @@ export class PhoneMicHost {
   disconnect(lost = false) {
     this.cancelRun();
     this.deck = undefined;
+    this.generation = undefined;
+    this.lastFollowing = undefined;
     this.attempt?.abort();
     this.release?.();
     this.release = undefined;
@@ -114,6 +160,11 @@ export class PhoneMicHost {
     this.code = "";
     this.expiresAt = 0;
     if (this.status !== "computer") this.set(lost ? "lost" : "computer");
+  }
+
+  stop() {
+    this.link?.close(true);
+    this.disconnect();
   }
 
   hold() {

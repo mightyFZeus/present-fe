@@ -1,10 +1,13 @@
 import { getApiOrigin } from "@/lib/api/axiosClient";
 import { accessIssue, microphoneIssues, type MicrophoneIssue } from "@/features/audio/microphoneIssues";
+import { canRequest, type FollowAction, type FollowState } from "./following";
 import { MicLink } from "./MicLink";
 
 export interface PhoneState {
   status: "idle" | "pairing" | "confirm" | "linking" | "paused" | "permission" | "ready" | "streaming";
   relay?: boolean;
+  following?: FollowState;
+  pending?: FollowAction | "enabling";
   challenge?: string;
   message?: string;
   issue?: MicrophoneIssue;
@@ -14,6 +17,9 @@ export interface PhoneState {
 
 export class PhoneInput {
   private state: PhoneState = { status: "idle" };
+  private following?: FollowState;
+  private pending?: FollowAction | "enabling";
+  private controlTimeout?: ReturnType<typeof setTimeout>;
   private link?: MicLink;
   private stream?: MediaStream;
   private context?: AudioContext;
@@ -34,7 +40,7 @@ export class PhoneInput {
   constructor(private render: (state: PhoneState) => void) {}
 
   private set(state: PhoneState) {
-    this.state = { ...state, relay: this.link?.relay };
+    this.state = { ...state, relay: this.link?.relay, following: this.following, pending: this.pending };
     this.render(this.state);
   }
 
@@ -49,7 +55,9 @@ export class PhoneInput {
     try {
       this.link = new MicLink("phone", code, origin, (url) => new WebSocket(url), {
         event: (type, value) => this.event(type, value),
-        lost: () => this.disconnect(this.state.status === "pairing"
+        following: (state) => this.updateFollowing(state),
+        lost: () => this.disconnect(this.pending === "stop" ? "Phone disconnected. Check the presentation screen to confirm Stop."
+          : this.state.status === "pairing"
           ? "Could not join the presentation. Check the connection and use the code currently shown."
           : this.state.status === "confirm"
             ? "The presentation device did not approve this request. Pair again."
@@ -61,22 +69,85 @@ export class PhoneInput {
     }
   }
 
+  private clearPending() {
+    clearTimeout(this.controlTimeout);
+    this.pending = undefined;
+  }
+
+  private updateFollowing(state?: FollowState): void {
+    if (state === "stopped") return this.disconnect();
+    this.following = state;
+    const action = this.pending;
+    if (action === "stop" || action === "hold") {
+      if (state === undefined) return this.pause("Check Following on the presentation screen.");
+      // The live acknowledgment may cross a Stop sent during startup. Keep
+      // the mic silent and the watchdog active until the host answers.
+      return this.set(this.state);
+    }
+    if (state === undefined && action) return this.pause("Use the controls on the presentation screen.");
+    this.clearPending();
+    // The device reports readiness over the audio socket. Wait for the host
+    // to receive it before requesting Resume over the separate control path.
+    if (action === "enabling" && state === "resumable" && this.state.status === "ready") {
+      return this.sendCommand("resume");
+    }
+    const rejected = (action === "start" && state === "ready") ||
+      (action === "resume" && state === "resumable");
+    this.set(rejected ? { ...this.state, message: "Use the controls on the presentation screen." } : this.state);
+  }
+
+  command(action: FollowAction) {
+    if (!this.link || !this.following || this.pending || document.hidden) return;
+    if (action === "resume" && this.following === "held" && this.state.status === "paused") {
+      this.pending = "enabling";
+      void this.enable();
+      return;
+    }
+    if (canRequest(action, this.following)) this.sendCommand(action);
+  }
+
+  private sendCommand(action: FollowAction): void {
+    const link = this.link;
+    if (!link || document.hidden || ((action === "start" || action === "resume") &&
+        this.state.status !== "ready")) return;
+    if (!link.sendControl(action)) {
+      this.updateFollowing();
+      if (action === "hold" || action === "stop") this.pause("Check Following on the presentation screen.");
+      return;
+    }
+    if (action === "hold" || action === "stop") {
+      // Stop sending speech immediately, even if the host is slow to reply.
+      for (const track of this.stream?.getAudioTracks() ?? []) track.enabled = false;
+    }
+    this.pending = action;
+    this.waitForReply();
+    this.set({ ...this.state, message: undefined });
+  }
+
+  private waitForReply() {
+    this.controlTimeout = setTimeout(() => {
+      this.pause("Check Following on the presentation screen.");
+    }, 5000);
+  }
+
   private event(type: string, value: string) {
     switch (type) {
       case "confirm": this.set({ status: "confirm", challenge: value }); break;
       case "approved": this.set({ status: "linking" }); break;
       case "switching":
+        this.following = undefined;
         this.release();
         this.set({ status: "linking" });
         break;
       case "relay":
         // Renew consent if the path changes while the microphone is active.
+        this.following = undefined;
         this.release();
         this.set({ status: "paused" });
         break;
       case "connected": this.set({ status: "paused" }); break;
       case "start": void this.transmit(); break;
-      case "hold": this.pause("Following is on hold. Enable the microphone to resume."); break;
+      case "hold": this.pause(this.following ? undefined : "Following is on hold. Enable the microphone to resume."); break;
     }
   }
 
@@ -269,6 +340,7 @@ export class PhoneInput {
         selected: track.getSettings().deviceId ?? deviceId,
       });
       link.send("ready");
+      if (this.pending === "enabling") this.waitForReply();
       void navigator.wakeLock?.request("screen").then((lock) => {
         if (this.run === run && (this.state.status === "ready" || this.backgroundBlocked)) this.wake = lock;
         else void lock.release();
@@ -282,6 +354,7 @@ export class PhoneInput {
   }
 
   private release() {
+    this.clearPending();
     this.run++;
     this.clearSilenceWatch();
     cancelAnimationFrame(this.frame);
@@ -326,6 +399,7 @@ export class PhoneInput {
     this.link?.close();
     this.link = undefined;
     this.preferredInput = "";
+    this.following = undefined;
     this.set({ status: "idle", message, issue });
   }
 }

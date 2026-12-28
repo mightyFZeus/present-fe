@@ -6,9 +6,10 @@ import { useAppSelector, useAppStore } from "@/store/hooks";
 import type { WorkspaceController } from "./WorkspaceController";
 import type { WorkspaceMember } from "./workspacesApi";
 
-export function UploadPanel({ controller, library = false, onUploaded, members }: {
+export function UploadPanel({ controller, library = false, shared, onUploaded, members }: {
   controller: WorkspaceController;
   library?: boolean;
+  shared: boolean;
   members?: WorkspaceMember[];
   onUploaded?(id: string): void;
 }) {
@@ -44,6 +45,9 @@ export function UploadPanel({ controller, library = false, onUploaded, members }
   };
   return <section className={`upload-section ${selected ? "has-deck" : ""}`} aria-labelledby="upload-title">
     <div className="section-heading"><h2 id="upload-title">{selected ? "Replace presentation" : "Add a presentation"}</h2></div>
+    <p className="upload-privacy" id="upload-privacy">{shared
+      ? "Active workspace members can preview this upload. Roles and assignments determine who can present it."
+      : "Only you can view this file in your personal workspace."}</p>
     {members && <fieldset className="shared-deck-members" disabled={disabled}>
       <legend>Assign this deck to members</legend>
       {members.length > 0 ?
@@ -63,11 +67,11 @@ export function UploadPanel({ controller, library = false, onUploaded, members }
     <div className={`upload-drop ${disabled ? "disabled" : ""}`} onDragOver={(event) => event.preventDefault()} onDrop={drop}>
       <FileUp size={25} strokeWidth={1.5} aria-hidden="true" />
       <p>Choose a document or slide deck.</p>
-      <input ref={input} id="presentation-file-input" className="presentation-file-input" type="file" accept={acceptedDocuments} aria-describedby="presentation-file-hint" aria-label="Presentation file" disabled={disabled} tabIndex={-1} onChange={(event) => {
+      <input ref={input} id="presentation-file-input" className="presentation-file-input" type="file" accept={acceptedDocuments} aria-describedby="presentation-file-hint upload-privacy" aria-label="Presentation file" disabled={disabled} tabIndex={-1} onChange={(event) => {
         const file = event.currentTarget.files?.[0]; event.currentTarget.value = "";
         if (file) void uploadFile(file);
       }} />
-      <button type="button" className="button secondary" disabled={disabled} onClick={() => input.current?.click()}>{upload.status === "uploading" ? <><LoaderCircle size={16} className="spin" aria-hidden="true" /> Uploading…</> : selected ? "Choose another file" : "Choose a file"}</button>
+      <button type="button" className="button secondary" aria-describedby="presentation-file-hint upload-privacy" disabled={disabled} onClick={() => input.current?.click()}>{upload.status === "uploading" ? <><LoaderCircle size={16} className="spin" aria-hidden="true" /> Uploading…</> : selected ? "Choose another file" : "Choose a file"}</button>
       <span className="file-hint" id="presentation-file-hint">
         Up to 30 MB and 50 pages or slides<br />{documentTypes}
       </span>

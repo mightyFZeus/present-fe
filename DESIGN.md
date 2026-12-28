@@ -96,10 +96,12 @@ The proposition is a presentation that stays with the speaker’s thought, with
 visible human control. This is a dark, airy marketing surface; the protected
 workspace and login keep their existing design systems.
 
-The hero pairs the headline with a working demo of five lighting slides.
-The same illustrations appear in the large slide and its thumbnail. The demo
-uses sample quotes by default. Try with mic focuses the stage and shows a cue
-for the next slide. Go off script accepts spoken replies as well as taps.
+The hero pairs the headline with the full 2304 × 1446 Noonpot recording. Keep
+the transcript at the top in view. Show only the play icon over the opening
+slide until the visitor selects the cover or Watch the demo. Use native controls
+during playback. The player expands on desktop and stays inline on smaller screens.
+Try with your mic links to Try it yourself directly below the hero. Visitors
+can tap a reply or choose to speak.
 Only start speech recognition on request and show the active mic and stop control.
 
 References: [Pewbeam](https://pewbeam.com/) for explaining speech-to-screen behavior
@@ -160,8 +162,10 @@ warning/error roles are reserved and do not create invented landing statuses.
 
 Keep the demo’s five buttons at least 44 px tall with visible selection and
 `aria-pressed`. Visitors can choose a topic or start playback. The first example
-renders on the server. Keep the seven walkthrough cards stacked with one
-caption visible at a time. Preserve native controls and reduced motion.
+renders on the server. Show all three setup steps together. Stack them on
+small screens. Reuse the lighting slides for the matching and presenter demos.
+The phone preview illustrates the microphone controls without starting a session.
+Preserve native controls and reduced motion.
 
 ### Klydie artwork
 

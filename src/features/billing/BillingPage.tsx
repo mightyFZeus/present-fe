@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { PasswordSignIn } from "@/features/auth/PasswordSignIn";
 import { workspaceBillingHref, workspaceHref, workspaceId } from "@/features/workspace/workspaceScope";
 import { GoogleSignIn } from "@/features/auth/GoogleSignIn";
+import { NameOnboarding } from "@/features/auth/NameOnboarding";
 import { authRouteStatus } from "@/features/auth/authRouteHelpers";
 import { useCreditBalanceNotice } from "@/features/credits/useCreditNotices";
 import { LandingFooter } from "@/features/landing/LandingFooter";
@@ -183,6 +184,8 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
     checkout.reset();
     window.location.assign(currentReview.authorizationUrl);
   }
+
+  if (status === "onboarding") return <NameOnboarding />;
 
   return <div className={`present-landing pricing-page billing-page ${landingSans.variable}`}>
     <LandingHeader workspace={workspace} />

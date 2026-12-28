@@ -49,14 +49,17 @@
 }
 .phone-card button:disabled { opacity: .55; }
 .phone-card .phone-leave { color: var(--ink); background: var(--surface-muted); }
-.phone-card .phone-live { background: var(--danger); }
+.phone-following { display: flex; flex-wrap: wrap; gap: .75rem; }
+.phone-following button { flex: 1 0 auto; padding-inline: 1rem; }
+.phone-card .phone-live, .phone-card .phone-stop { background: var(--danger); }
+.phone-card .phone-stop:hover:not(:disabled) { filter: brightness(.92); }
 .phone-card meter { width: 100%; height: 1.3rem; accent-color: var(--accent); }
 .phone-tip { padding-top: 1rem; border-top: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
 .phone-card [role="alert"] { color: var(--danger); }
 
 .phone-card input:focus-visible { background: white; }
 .phone-card .phone-code { padding: .75rem; background: var(--accent-tint); border-radius: 14px; }
-.phone-card button:hover:not([disabled], .phone-live, .phone-leave) { background: var(--accent-hover); }
+.phone-card button:hover:not([disabled], .phone-live, .phone-stop, .phone-leave) { background: var(--accent-hover); }
 .phone-card .phone-leave:hover:not(:disabled) { background: var(--line); }
 @media (prefers-reduced-motion: no-preference) {
   .phone-card .phone-code { animation: studio-pop 280ms var(--studio-ease); }

@@ -6,6 +6,7 @@ import axios from "axios";
 process.env.NEXT_PUBLIC_API_BASE_URL = "http://localhost:8080";
 const load = createRequire(import.meta.url);
 const { request } = load("../src/lib/api/request.ts");
+const { confirmNames } = load("../src/features/auth/onboardingApi.ts");
 const { authRouteStatus } = load("../src/features/auth/authRouteHelpers.ts");
 const { makeStore } = load("../src/store/store.ts");
 const { api } = load("../src/store/services/api.ts");
@@ -39,7 +40,7 @@ function fixture(t, handler = async () => undefined) {
       } else if (config.url.endsWith("/refresh")) data = { httpError: 401 };
       else data={data:{status:"ok"}};
     }
-    const response={status:data?.httpError ?? 200,statusText:"OK",headers:{},config,data:data?.httpError?{error:"Session unavailable"}:data};
+    const response={status:data?.httpError ?? data?.httpStatus ?? 200,statusText:"OK",headers:{},config,data:data?.httpError?{error:"Session unavailable"}:data};
     if(data?.httpError) throw new axios.AxiosError("HTTP failure","ERR_BAD_RESPONSE",config,undefined,response);
     return response;
   }});
@@ -320,4 +321,84 @@ test("renewal does not adopt a replacement browser grant from another tab", asyn
   startBrowserSession(store, browserToken("old"), Date.now() - 100);
   await protectedRequest(store);
   assert.equal(store.getState().auth.accessToken, null);
+});
+
+test("Google onboarding survives restore and renewal until both names are saved and access renews", async (t) => {
+  const pending = { ...body(browserToken("pending")).data, onboardingRequired: true };
+  const confirmed = browserToken("confirmed");
+  const names = { firstName: "Chidị", lastName: "O'Neil-Smith" };
+  let saved = false;
+  const f = fixture(t, async (config) => {
+    if (config.url === "/v1/users/me/onboarding") {
+      assert.equal(config.method, "post");
+      assert.equal(config.headers.Authorization, "Bearer " + pending.accessToken);
+      assert.equal(config.withCredentials, false);
+      assert.deepEqual(JSON.parse(config.data), names);
+      saved = true;
+      return { httpStatus: 204 };
+    }
+    if (saved) {
+      assert.equal(config.url, "/v1/users/auth/refresh");
+      return { data: { ...body(confirmed).data, user: { ...user, ...names } } };
+    }
+    return { data: pending };
+  });
+  const store = f.store();
+  const status = () => authRouteStatus(store.getState().auth);
+  await signInWithGoogle(store, "verified");
+  assert.equal(status(), "onboarding");
+  await store.dispatch(restoreSession());
+  assert.equal(status(), "onboarding");
+  await store.resources.refreshAccess();
+  assert.equal(status(), "onboarding");
+  const before = f.calls.length;
+  for (const lastName of ["   ", "李".repeat(101), "A\u0000B"]) {
+    assert.match(await confirmNames(store, { ...names, lastName }), /Enter a first and last name/);
+  }
+  assert.equal(f.calls.length, before);
+  assert.equal(await confirmNames(store, { ...names, firstName: " Chidị " }), undefined);
+  assert.equal(saved, true);
+  assert.equal(status(), "authenticated");
+  assert.deepEqual(store.getState().auth.user, { ...user, ...names });
+  assert.equal(store.getState().auth.accessToken, confirmed);
+});
+
+test("a failed or late onboarding save cannot unlock the workspace", async (t) => {
+  const gate = deferred();
+  let attempts = 0;
+  const f = fixture(t, async (config) => {
+    if (config.url.endsWith("/google")) {
+      return { data: { ...body(browserToken("pending")).data, onboardingRequired: true } };
+    }
+    if (config.url.endsWith("/onboarding")) {
+      if (++attempts === 1) return { httpError: 500 };
+      await gate.promise;
+      return { httpStatus: 204 };
+    }
+  });
+  const store = f.store();
+  const names = { firstName: "Ada", lastName: "Lee" };
+  await signInWithGoogle(store, "verified");
+  assert.match(await confirmNames(store, names), /try again/);
+  assert.equal(authRouteStatus(store.getState().auth), "onboarding");
+  const saving = confirmNames(store, names);
+  await until(() => attempts === 2);
+  await store.dispatch(logout());
+  gate.resolve();
+  await saving;
+  assert.equal(store.getState().auth.onboardingRequired, false);
+  assert.equal(authRouteStatus(store.getState().auth), "unauthenticated");
+  assert.equal(f.calls.some((call) => call.url.endsWith("/refresh")), false);
+});
+
+test("a saved name does not grant access without a fresh server session", async (t) => {
+  const f = fixture(t, async (config) => {
+    if (config.url.endsWith("/onboarding")) return { httpStatus: 204 };
+    if (config.url.endsWith("/refresh")) return { httpError: 500 };
+    return { data: { ...body(browserToken("pending")).data, onboardingRequired: true } };
+  });
+  const store = f.store();
+  await store.dispatch(restoreSession());
+  assert.match(await confirmNames(store, { firstName: "Ada", lastName: "Lee" }), /Reload/);
+  assert.equal(authRouteStatus(store.getState().auth), "onboarding");
 });

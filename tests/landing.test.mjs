@@ -9,10 +9,10 @@ const load = createRequire(import.meta.url);
 const { AutomaticFollowingSection } = load("../src/features/landing/AutomaticFollowingSection.tsx");
 const { listenToDemo } = load("../src/features/landing/demoSpeech.ts");
 const { LandingHero } = load("../src/features/landing/LandingHero.tsx");
-const { PresentationScene } = load("../src/features/landing/PresentationScene.tsx");
+const { LandingBenefits } = load("../src/features/landing/LandingBenefits.tsx");
 const { bindHeroFocus } = load("../src/features/landing/heroFocus.ts");
 const { PresenterControlsSection } = load("../src/features/landing/PresenterControlsSection.tsx");
-const { HowItWorks } = load("../src/features/landing/LandingSections.tsx");
+const { HowItWorks, PrivacySection, UseCasesSection } = load("../src/features/landing/LandingSections.tsx");
 const { LandingStage, stageTopics, initialDemo } = load("../src/features/landing/LandingStage.tsx");
 
 const idleMic = { active: false, status: "off", message: "", stop() {} };
@@ -61,12 +61,20 @@ function cssBlock(css, marker) {
   return { content: css.slice(opening + 1, end - 1), start, end };
 }
 
-test("the homepage keeps navigation pinned and covers the scroll boundaries", () => {
+test("the homepage pins the glass navigation and supports reduced transparency", () => {
   const css = readFileSync(new URL("../src/features/landing/landing.css", import.meta.url), "utf8");
   const nav = cssBlock(css, ".landing-navbar {").content;
   assert.match(nav, /position: sticky/);
   assert.match(nav, /top: 0;/);
   assert.match(nav, /background: var\(--studio-dark\)/);
+
+  const glass = cssBlock(css, "@supports (backdrop-filter: blur(1px))").content;
+  const overlay = cssBlock(glass, ".landing-navbar {").content;
+  assert.match(overlay, /background: color-mix\([^;]*transparent\)/);
+  assert.match(overlay, /backdrop-filter: blur\(/);
+  const reduced = cssBlock(css, "@media (prefers-reduced-transparency: reduce)").content;
+  assert.match(reduced, /background: var\(--studio-dark\)/);
+  assert.match(reduced, /backdrop-filter: none/);
 
   const root = cssBlock(css, "html:has(.landing-navbar)").content;
   assert.match(root, /overscroll-behavior-y: none/);
@@ -77,13 +85,62 @@ test("the homepage keeps navigation pinned and covers the scroll boundaries", ()
   }
 });
 
-test("the hero keeps a single interactive stage at every size", () => {
+test("the full Noonpot recording and the guest mic have separate entry points", () => {
   const html = renderToStaticMarkup(React.createElement(LandingHero));
   assert.equal(html.match(/id="slide-demo"/g)?.length, 1);
-  assert.equal(html.match(/aria-controls="landing-example-slide"/g)?.length, 5);
-  assert.match(html, /aria-controls="slide-demo"/);
+  assert.equal(html.match(/aria-controls="slide-demo"/g)?.length, 2);
   assert.match(html, /Speak <em>naturally/);
-  assert.match(html, /Fundamentals of Lighting/);
+  assert.match(html, /<video [^>]*playsInline=""[^>]*preload="none"/i);
+  assert.match(html, /poster="\/landing\/noonpot-poster\.webp"/);
+  assert.match(html, /src="\/landing\/noonpot-demo\.mp4"/);
+  assert.match(html, /<track kind="captions"[^>]*src="\/landing\/noonpot-en\.vtt"/);
+  assert.doesNotMatch(html, /autoPlay|muted|default=""|Try with mic|Fundamentals of Lighting/i);
+  assert.match(html, /width="2304" height="1446"/);
+  assert.match(html, /on-screen transcript/);
+  const cover = html.match(/<button class="hero-video-play".*?<\/button>/)?.[0];
+  assert.ok(cover);
+  assert.match(cover, /aria-label="Play the Noonpot demo"/);
+  assert.match(cover, /<svg /);
+  assert.equal(cover.replace(/<[^>]+>/g, "").trim(), "");
+  assert.match(html, /href="#off-script"[^>]*>.*Try with your mic<\/a>/);
+  assert.match(html, /No sign-in needed/);
+  assert.match(html, /Start presenting free/);
+  assert.match(html, /Encrypted document storage/);
+  const demo = renderToStaticMarkup(React.createElement(AutomaticFollowingSection));
+  assert.match(demo, /id="off-script"[^>]*tabIndex="-1"/i);
+  assert.match(demo, /Try with mic/);
+});
+
+test("both hero play buttons start the same player and hand it keyboard focus", (t) => {
+  t.mock.method(React, "useEffect", () => {});
+  t.mock.method(React, "useRef", () => ({ current: null }));
+  const setStatus = t.mock.fn();
+  t.mock.method(React, "useState", (initial) => [initial, setStatus]);
+  const tree = LandingHero();
+  const video = nodes(tree, (node) => node.type === "video")[0];
+  const controls = nodes(tree, (node) => node.props?.["aria-controls"] === video.props.id);
+  const player = {
+    play: t.mock.fn(async () => {}),
+    pause: t.mock.fn(),
+    focus: t.mock.fn(),
+    scrollIntoView: t.mock.fn(),
+  };
+  video.props.ref.current = player;
+  const previous = globalThis.window;
+  globalThis.window = { matchMedia: () => ({ matches: true }) };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  for (const control of controls) control.props.onClick();
+  assert.equal(player.play.mock.callCount(), 2);
+  assert.equal(player.focus.mock.callCount(), 2);
+  assert.equal(player.scrollIntoView.mock.calls[0].arguments[0].behavior, "instant");
+  assert.equal(setStatus.mock.calls.at(-1).arguments[0], "active");
+  nodes(tree, (node) => node.props?.href === "#off-script")[0].props.onClick();
+  assert.equal(player.pause.mock.callCount(), 1);
+  video.props.onError();
+  assert.equal(setStatus.mock.calls.at(-1).arguments[0], "failed");
 });
 
 test("hero focus follows scroll both ways, releases controls and respects reduced motion", (t) => {
@@ -114,7 +171,6 @@ test("hero focus follows scroll both ways, releases controls and respects reduce
   const slot = {
     getBoundingClientRect: () => ({ top: 150 - browser.scrollY, left: 620, width: 610, height: 600 }),
     parentElement: { getBoundingClientRect: () => ({ top: 96 - browser.scrollY, height: 704 }) },
-    querySelector: () => ({ getBoundingClientRect: () => ({ width: 558 }) }),
   };
   const controller = bindHeroFocus(hero, slot);
   function scroll(y) {
@@ -135,6 +191,13 @@ test("hero focus follows scroll both ways, releases controls and respects reduce
   scroll(0);
   assert.equal(actions.inert, false);
   assert.equal(style.get("--focus"), "0");
+  hero.clientWidth = 390;
+  browser.dispatchEvent(new Event("resize"));
+  assert.equal(style.size, 0);
+  assert.equal(controller.focus(), false);
+  hero.clientWidth = 1280;
+  browser.dispatchEvent(new Event("resize"));
+  assert.equal(controller.focus(), true);
   motion.matches = false;
   motion.dispatchEvent(new Event("change"));
   assert.equal(style.size, 0);
@@ -173,13 +236,11 @@ test("the voice demo cues each next slide without starting speech on render", ()
     assert.ok(html.includes("Voice demo · " + topic.title + " " + topic.accent));
     assert.ok(html.includes("Stop mic"));
   }
-  for (const component of [LandingHero, AutomaticFollowingSection]) {
-    const html = renderToStaticMarkup(React.createElement(component));
-    assert.match(html, /Try with mic/);
-    assert.match(html, />Voice demo</);
-    assert.doesNotMatch(html, /ElevenLabs/);
-    assert.doesNotMatch(html, /Stop mic|Listening/);
-  }
+  const html = renderToStaticMarkup(React.createElement(AutomaticFollowingSection));
+  assert.match(html, /Try with mic/);
+  assert.match(html, />Voice demo</);
+  assert.doesNotMatch(html, /ElevenLabs/);
+  assert.doesNotMatch(html, /Stop mic|Listening/);
 });
 
 function demoBrowser(t) {
@@ -313,8 +374,10 @@ test("the guest mic waits for ready and shares one session across both demos", a
   assert.equal(timers.size + observers.size, 0);
 });
 
-test("the page applies one-based guest actions to the correct sample slides", async (t) => {
-  const { sockets, tick } = demoBrowser(t);
+test("Try it yourself applies one-based guest actions to the correct sample slides", async (t) => {
+  const { sockets, tick, doc } = demoBrowser(t);
+  const pause = t.mock.fn();
+  doc.querySelector = (selector) => selector === "video#slide-demo" ? { pause } : null;
   let state;
   t.mock.method(React, "useEffect", () => {});
   t.mock.method(React, "useRef", () => ({ current: null }));
@@ -332,15 +395,8 @@ test("the page applies one-based guest actions to the correct sample slides", as
     socket.event("ready");
     return { mic, socket };
   }
-  const hero = await activate(LandingHero());
-  hero.socket.event("slide", { slide: 4 });
-  assert.equal(stageTopics[state.index].accent, "Shadow");
-  hero.socket.event("next");
-  assert.equal(state.index, 4);
-  hero.socket.event("next");
-  assert.equal(state.index, 0);
-  hero.mic.stop();
   const replies = await activate(AutomaticFollowingSection());
+  assert.equal(pause.mock.callCount(), 1);
   replies.socket.event("slide", { slide: 3 });
   assert.equal(state.slide, 3);
   assert.match(state.reply.line, /lamp/);
@@ -406,16 +462,20 @@ test("each lighting topic uses its own drawing in the preview and filmstrip", ()
   assert.equal(new Set(thumbnails).size, stageTopics.length);
 });
 
-test("the audience scene has an accessible description and a local mascot", () => {
-  const scene = renderToStaticMarkup(React.createElement(PresentationScene));
-  assert.match(scene, /role="img" aria-label="[^"]*audience/);
-  assert.match(scene, /href="\/landing\/pip\.svg"/);
-  assert.doesNotMatch(scene, /\.jpg/);
+test("the phone preview explains pairing without opening a device or using the room photograph", () => {
+  const html = renderToStaticMarkup(React.createElement(LandingBenefits));
+  assert.match(html, /role="img" aria-label="[^"]*phone screen/);
+  assert.match(html, /If the numbers match, approve/);
+  assert.match(html, /screen unlocked/);
+  assert.doesNotMatch(html, /presentation-room|<button|<audio|<video/);
 });
 
 test("off-script replies jump by topic, hold an unclear match and return to the main slide", (t) => {
   const html = renderToStaticMarkup(React.createElement(AutomaticFollowingSection));
   assert.match(html, /Main slide 5/);
+  assert.match(html, /lamp by the sofa/);
+  assert.match(html, /In your own presentation,.*Go to slide three.*Next slide/);
+  assert.match(html, /src="\/landing\/arches.jpg"/);
   assert.match(html, /Saving energy/);
   let state = null;
   t.mock.method(React, "useEffect", () => {});
@@ -464,7 +524,11 @@ test("off-script preview runs only in view and respects reduced motion and manua
     else globalThis.window = previous;
   });
   t.mock.method(React, "useEffect", (fn) => { effect = fn; });
-  t.mock.method(React, "useRef", () => ({ current: { parentElement: { matches: () => false } } }));
+  const scrolls = [];
+  t.mock.method(React, "useRef", () => ({ current: {
+    parentElement: { matches: () => false },
+    scrollIntoView(options) { scrolls.push(options); },
+  } }));
   t.mock.method(React, "useState", (initial) => [initial ?? state, (next) => {
     state = typeof next === "function" ? next(state) : next;
   }]);
@@ -483,7 +547,10 @@ test("off-script preview runs only in view and respects reduced motion and manua
   motion.matches = true;
   timer();
   assert.equal(state.slide, 2);
+  assert.deepEqual(scrolls, []);
+  globalThis.window.matchMedia = (query) => ({ matches: !query.includes("no-preference") });
   nodes(tree, (node) => node.type === "button" && text(node).includes("lamp"))[0].props.onClick();
+  assert.deepEqual(scrolls, [{ block: "nearest", behavior: "instant" }]);
   timer();
   assert.equal(state.slide, 3);
   dispose();
@@ -531,151 +598,27 @@ test("the demo can be held, resumed and stopped without opening a microphone", (
   assert.deepEqual(demo, initialDemo);
 });
 
-const walkthroughTitles = [
-  "Upload your presentation", "Preview your slides", "Choose your microphone", "Start following",
-  "Use voice commands", "Pause for questions", "Review your transcript",
-];
-
-test("How it works illustrates the full session without capturing input", () => {
+test("all three setup steps are readable without scrolling through a carousel", () => {
   const html = renderToStaticMarkup(React.createElement(HowItWorks));
-  assert.match(html, /id="how-it-works"/);
-  assert.equal((html.match(/class="how-art" aria-hidden="true"/g) ?? []).length, walkthroughTitles.length);
-  for (const label of [
-    "Slide 2 of 3", "Slide 3 of 3", "PDF", "PPTX", "DOCX", "Coastal cities.pdf", "High tide", "Explain how high tide works.", "shoreline",
-    "This computer", "Phone mic", "Use phone as microphone", "QR code", "Go to slide two", "Go to the slide about high tide",
-    "Hold", "Resume", "Stop", "Session transcripts", "Your mic stays off in this demo",
-  ]) {
-    assert.ok(html.includes(label), label);
-  }
-  assert.doesNotMatch(html, /<input|<audio|<video/);
-  assert.equal((html.match(/data-active="true"/g) ?? []).length, 1);
-  const css = readFileSync(new URL("../src/features/landing/landing.css", import.meta.url), "utf8");
-  assert.match(cssBlock(css, "[data-active=false] .how-step").content, /visibility: hidden/);
-  assert.match(cssBlock(css, "[data-active=false] .how-art").content, /visibility: hidden/);
-  for (const depth of [1, 2]) {
-    assert.match(cssBlock(css, `[data-depth="${depth}"] .how-art`).content, /visibility: visible/);
-  }
+  assert.equal(html.match(/<li>/g).length, 3);
+  assert.match(html, /Upload your document.*30 MB and 50 pages or slides.*Start following.*Speak in your own words/);
+  assert.doesNotMatch(html, /<button|<input|<audio|<video|hidden=""/);
 });
 
-test("the walkthrough shows one complete step and keeps both controls available", (t) => {
-  let selected = 0;
-  t.mock.method(React, "useEffect", () => {});
-  t.mock.method(React, "useRef", () => ({ current: null }));
-  t.mock.method(React, "useState", () => [selected, (next) => { selected = next; }]);
-  const last = walkthroughTitles.length - 1;
-  const forward = walkthroughTitles.map((_, i) => [1, Math.min(i + 1, last)]);
-  const back = walkthroughTitles.map((_, i) => [0, Math.max(0, last - i - 1)]);
-  for (const [direction, index] of [[0, 0], ...forward, ...back]) {
-    nodes(HowItWorks(), (node) => node.type === "button")[direction].props.onClick();
-    const tree = HowItWorks();
-    const controls = nodes(tree, (node) => node.type === "button");
-    assert.deepEqual(controls.map((button) => button.props["aria-disabled"]), [index === 0, index === last]);
-    const positions = nodes(tree, (node) => node.props?.["data-current"] !== undefined);
-    assert.deepEqual(positions.map((node) => node.props["data-current"]), walkthroughTitles.map((_, i) => i === index));
-    const cards = nodes(tree, (node) => node.type === "li");
-    assert.deepEqual(cards.map((card) => card.props["data-depth"]),
-      walkthroughTitles.map((_, i) => i > index ? "next" : index - i));
-    const visible = cards.filter((card) => !card.props["aria-hidden"]);
-    assert.equal(visible.length, 1);
-    assert.equal(visible[0].props["data-active"], true);
-    const [step] = nodes(visible[0], (node) => node.props?.className === "how-step");
-    assert.equal(visible[0].props["aria-current"], "step");
-    const [label] = nodes(step, (node) => node.props?.className === "sr-only");
-    const [badge] = nodes(step, (node) => node.props?.className === "how-number");
-    assert.equal(text(label), `Step ${index + 1} of ${last + 1}`);
-    assert.equal(badge.props["aria-hidden"], "true");
-    assert.equal(text(badge), String(index + 1).padStart(2, "0"));
-    assert.equal(positions.filter((node) => node.props["data-reached"]).length, index + 1);
-    assert.equal(text(nodes(step, (node) => node.type === "h3")[0]), walkthroughTitles[index]);
-    assert.ok(text(nodes(step, (node) => node.type === "p")[0]));
-  }
+test("the public page distinguishes access to personal documents from shared uploads", () => {
+  const html = renderToStaticMarkup(React.createElement(PrivacySection));
+  assert.match(html, /encrypts your documents in storage/);
+  assert.match(html, /Personal workspace.*Only you.*Sign in/);
+  assert.match(html, /Shared workspace.*Active members can preview new uploads.*assignments/);
+  assert.doesNotMatch(html, /end.to.end/i);
+  const examples = renderToStaticMarkup(React.createElement(UseCasesSection));
+  assert.match(examples, /Business pitches.*Teaching.*Conferences.*Training/);
 });
 
-test("the walkthrough holds each step through small scrolls and releases on reduced motion", (t) => {
-  const motion = Object.assign(new EventTarget(), { matches: true });
-  let frame, effect, selected = null;
-  const browser = Object.assign(new EventTarget(), {
-    document: { querySelector: () => ({ offsetHeight: 92 }) },
-    innerHeight: 720,
-    scrollBy({ top }) { distance += top; },
-    matchMedia: () => motion,
-    requestAnimationFrame(fn) { frame = fn; return 1; },
-    cancelAnimationFrame() { frame = undefined; },
-  });
-  const previous = globalThis.window;
-  globalThis.window = browser;
-  t.after(() => {
-    if (previous === undefined) delete globalThis.window;
-    else globalThis.window = previous;
-  });
-  const style = new Map();
-  let distance = 0;
-  const track = {
-    getBoundingClientRect: () => ({
-      top: 186 - distance,
-      bottom: 626 - distance + (parseFloat(style.get("--how-travel")) || 0),
-    }),
-    style: { setProperty: style.set.bind(style), removeProperty: style.delete.bind(style) },
-  };
-  const refs = [{ current: track }, { current: { offsetHeight: 440 } }, { current: null }];
-  let refIndex = 0;
-  t.mock.method(React, "useEffect", (fn) => { effect = fn; });
-  t.mock.method(React, "useRef", () => refs[refIndex++ % refs.length]);
-  t.mock.method(React, "useState", () => [selected, (next) => {
-    selected = typeof next === "function" ? next(selected) : next;
-  }]);
-  HowItWorks();
-  const dispose = effect();
-  assert.equal(selected, 0);
-  assert.equal(style.get("--how-top"), "186px");
-  const travel = parseFloat(style.get("--how-travel"));
-  const stride = travel / (walkthroughTitles.length - 1);
-  assert.ok(stride >= browser.innerHeight * 0.55 && stride <= browser.innerHeight * 0.65);
-  const centers = walkthroughTitles.map((_, i) => [i * stride, i]);
-  for (const [pixels, step] of [[200, 0], [240, 1], ...centers.slice(1), ...centers.toReversed()]) {
-    distance = pixels;
-    browser.dispatchEvent(new Event("scroll"));
-    frame();
-    assert.equal(selected, step);
-  }
-  const nextStep = () => nodes(HowItWorks(), (node) => node.props?.["aria-label"] === "Next step")[0].props.onClick();
-  distance = 3 * stride;
-  browser.dispatchEvent(new Event("scroll"));
-  frame();
-  nextStep();
-  nextStep();
-  assert.equal(selected, 5);
-  assert.equal(distance, 5 * stride);
-  distance -= stride;
-  browser.dispatchEvent(new Event("scroll"));
-  frame();
-  assert.equal(selected, 4);
-  distance = 0;
-  browser.dispatchEvent(new Event("scroll"));
-  frame();
-  browser.dispatchEvent(new Event("scroll"));
-  motion.matches = false;
-  motion.dispatchEvent(new Event("change"));
-  assert.equal(frame, undefined);
-  assert.equal(style.size, 0);
-  assert.equal(selected, 0);
-  nextStep();
-  nextStep();
-  assert.equal(distance, 0);
-  browser.dispatchEvent(new Event("resize"));
-  assert.equal(selected, 2);
-  // A visitor who opened the presenter demo stays there after pinning starts.
-  distance = 820;
-  motion.matches = true;
-  motion.dispatchEvent(new Event("change"));
-  assert.equal(distance, 820 + travel);
-  assert.equal(selected, walkthroughTitles.length - 1);
-  dispose();
-});
-
-test("presenter demo keeps the private cue and thumbnails in sync through hold, stop and replay", (t) => {
+test("presenter demo resumes on the selected slide and replays from the start after ending", (t) => {
   const html = renderToStaticMarkup(React.createElement(PresenterControlsSection));
-  assert.match(html, /Your microphone stays off/);
+  assert.doesNotMatch(html, /Your microphone stays off|Demo only|End demo/);
+  assert.match(html, /reading-light\.svg/);
   assert.doesNotMatch(html, /<audio|<video|<input/);
   const state = [];
   let slot;
@@ -703,36 +646,87 @@ test("presenter demo keeps the private cue and thumbnails in sync through hold, 
     assert.ok(text(tree).includes(cue));
   }
   click("Play demo");
-  check("Following", 1, "Open with a city");
-  click("Hold");
+  check("Following", 1, "Ask how the room feels");
+  click("Pause");
   click("Next sample slide");
-  check("On hold", 2, "water reaches its peak");
+  check("Paused", 2, "where the sunlight falls");
   click("Resume");
-  check("Following", 2, "water reaches its peak");
-  click("Stop");
+  check("Following", 2, "where the sunlight falls");
+  click("End demo");
+  assert.ok(!text(render()).includes("End demo"));
   const group = nodes(render(), (node) => node.props?.role === "group")[0];
   group.props.onKeyDown({ key: "ArrowRight", preventDefault() {} });
-  check("Stopped", 3, "harbor changes");
-  click("Show slide 2, Tide cycles");
-  check("Stopped", 2, "water reaches its peak");
+  check("Demo ended", 3, "reading lamp");
+  click("Show slide 2, Daylight");
+  check("Demo ended", 2, "where the sunlight falls");
   click("Replay");
-  check("Following", 1, "Open with a city");
+  check("Following", 1, "Ask how the room feels");
+});
+
+test("section entrances stagger a row and skip content already in view", (t) => {
+  const { LandingMotion } = load("../src/features/landing/LandingMotion.tsx");
+  const preference = Object.assign(new EventTarget(), { matches: false });
+  const delays = [];
+  const observed = new Set();
+  let effect, notify;
+  class Target extends EventTarget {
+    matches() { return false; }
+    contains(target) { return target === this; }
+    animate(_, { delay }) {
+      delays.push(delay);
+      return { finished: new Promise(() => {}), cancel: () => { this.cancelled = true; } };
+    }
+  }
+  class Observer {
+    constructor(callback) { notify = callback; }
+    observe(target) { observed.add(target); }
+    unobserve(target) { observed.delete(target); }
+    disconnect() { observed.clear(); }
+  }
+  const row = [new Target(), new Target(), new Target()];
+  const jump = new Target();
+  const next = new Target();
+  const doc = Object.assign(new Target(), {
+    getElementById: (id) => id === "main-content",
+    querySelectorAll: () => [...row, jump, next],
+  });
+  const browser = { matchMedia: () => preference, innerHeight: 800, IntersectionObserver: Observer };
+  const globals = { window: browser, document: doc, IntersectionObserver: Observer, Element: Target, Node: Target };
+  for (const [name, value] of Object.entries(globals)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => {
+      if (before) Object.defineProperty(globalThis, name, before);
+      else delete globalThis[name];
+    });
+  }
+  t.mock.method(React, "useEffect", (fn) => { effect = fn; });
+  LandingMotion();
+  const dispose = effect();
+  const entry = (target, top) => ({ target, isIntersecting: true, boundingClientRect: { top } });
+  notify([entry(jump, 120), ...row.map((target) => entry(target, 790))]);
+  assert.deepEqual(delays, [0, 55, 110]);
+  assert.deepEqual([...observed], [next]);
+  const focus = new Event("focusin");
+  Object.defineProperty(focus, "target", { value: row[1] });
+  doc.dispatchEvent(focus);
+  assert.equal(row[1].cancelled, true);
+  assert.ok(!row[2].cancelled);
+  preference.matches = true;
+  preference.dispatchEvent(new Event("change"));
+  assert.ok(row.every((target) => target.cancelled));
+  notify([entry(next, 790)]);
+  assert.equal(delays.length, 3);
+  dispose();
+  assert.equal(observed.size, 0);
 });
 
 test("motion is scoped, progressive and removable for reduced motion", () => {
   const css = readFileSync(new URL("../src/features/landing/landing.css", import.meta.url), "utf8");
   const enabled = cssBlock(css, "@media (prefers-reduced-motion: no-preference)");
   const reduced = cssBlock(css, "@media (prefers-reduced-motion: reduce)");
-  for (const name of ["how-arrive", "how-open", "how-select-slide"]) {
-    const frames = cssBlock(enabled.content, `@keyframes ${name}`);
-    assert.match(frames.content, /translateY\(/);
-    assert.doesNotMatch(frames.content, /translateX?\(/);
-  }
-  assert.match(enabled.content, /@keyframes following-deal/);
+  assert.match(enabled.content, /\.following-deck \.lighting-slide, \.presenter-page/);
   assert.match(enabled.content, /\.present-landing \.landing-stage-slide/);
-  for (const selector of [".how-file", ".how-deck", ".how-tide", ".how-signal", ".how-link", ".how-select", ".how-muted", ".how-line"]) {
-    assert.ok(enabled.content.includes(selector), selector);
-  }
   assert.match(reduced.content, /animation: none/);
   assert.match(reduced.content, /opacity: 1/);
   assert.match(reduced.content, /transition: none/);

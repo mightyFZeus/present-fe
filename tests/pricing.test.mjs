@@ -9,6 +9,11 @@ load.extensions[".css"] = () => {};
 const { PricingPage, pricingPlans } = load("../src/features/pricing/PricingPage.tsx");
 const { metadata } = load("../src/app/pricing/page.tsx");
 
+test("pricing uses the same sticky glass navbar as the homepage", () => {
+  const html = renderToStaticMarkup(React.createElement(PricingPage));
+  assert.match(html, /class="landing-navbar"><header[^>]*class="landing-shell landing-header"/);
+});
+
 test("pricing uses the planned monthly prices, credits, and examples", () => {
   assert.deepEqual(
     pricingPlans.map(({ name, price, credits, pages, liveMinutes }) => (

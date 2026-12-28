@@ -25,6 +25,16 @@ test("the initial HTML explains the same application described to search engines
   assert.match(main, /Can I try Klydie for free/);
   assert.match(main, /Can I use my phone as a microphone/);
   assert.match(main, /Scan the QR code/);
+  assert.match(main, /Are my documents secure.*service providers process content/);
+  assert.match(main, /<video [^>]*src="\/landing\/noonpot-demo\.mp4"/);
+  assert.doesNotMatch(main, /presentation-room\.jpg|end-to-end encryption/i);
+  const sections = [...main.matchAll(/<h2 id="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(sections, [
+    "following-title", "how-title", "benefits-title", "control-title",
+    "uses-title", "privacy-title", "faq-title",
+  ]);
+  assert.equal(html.match(/href="\/login"[^>]*>Start presenting free/g)?.length, 2);
+  assert.match(html, /Your next presentation<br\s*\/>is <em>hands-free\.<\/em>/);
 });
 
 test("public pages use Klydie links and private pages stay out of search", () => {

@@ -126,7 +126,9 @@ export function PricingPage() {
   return <div className={`present-landing pricing-page ${landingSans.variable}`}>
     <a className="landing-skip-link" href="#pricing-content">Skip to pricing</a>
     <LandingMotion />
-    <LandingHeader />
+    <div className="landing-navbar">
+      <LandingHeader />
+    </div>
     <main id="pricing-content" tabIndex={-1}>
       <section className="landing-shell pricing-intro" aria-labelledby="pricing-title">
         <h1 id="pricing-title">The right plan for<br /><em>every presentation</em>.</h1>

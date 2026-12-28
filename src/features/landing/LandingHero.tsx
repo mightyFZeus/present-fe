@@ -2,46 +2,45 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Files, Mic, Play } from "lucide-react";
-import { useDemoMicrophone } from "./DemoMicrophone";
+import { ArrowUpRight, Files, LockKeyhole, Mic, Play } from "lucide-react";
 import { bindHeroFocus } from "./heroFocus";
-import { LandingStage, initialDemo, stageTopics, type Demo } from "./LandingStage";
 
 export function LandingHero() {
-  const [demo, setDemo] = useState<Demo>(initialDemo);
-  const stage = useRef<HTMLElement>(null);
+  const [status, setStatus] = useState<"ready" | "active" | "failed">("ready");
+  const player = useRef<HTMLVideoElement>(null);
   const hero = useRef<HTMLElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const focus = useRef<ReturnType<typeof bindHeroFocus> | null>(null);
 
   useEffect(() => {
-    if (!hero.current || !slot.current) return;
-    focus.current = bindHeroFocus(hero.current, slot.current);
-    return () => focus.current?.dispose();
+    const video = player.current;
+    if (!hero.current || !slot.current || !video) return;
+    const controller = bindHeroFocus(hero.current, slot.current);
+    focus.current = controller;
+    const observer = "IntersectionObserver" in window ? new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting && document.pictureInPictureElement !== video) video.pause();
+    }) : null;
+    observer?.observe(video);
+    return () => {
+      observer?.disconnect();
+      controller.dispose();
+    };
   }, []);
 
-  function focusStage() {
-    if (focus.current?.focus()) return;
-    stage.current?.scrollIntoView({ block: "nearest", behavior:
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  }
-
-  const mic = useDemoMicrophone("hero", () => {
-    setDemo((current) => ({ ...current, status: "idle" }));
-    focusStage();
-  }, (target) => {
-    if (target === "hold") return;
-    setDemo((current) => ({
-      index: target === "next" ? (current.index + 1) % stageTopics.length : target - 1,
-      status: "idle",
-    }));
-  });
-
   function showDemo() {
-    mic.stop();
-    setDemo({ index: 0, status: "playing" });
-    stage.current?.focus({ preventScroll: true });
-    focusStage();
+    const video = player.current;
+    if (!video) return;
+    setStatus("active");
+    video.focus({ preventScroll: true });
+    if (!focus.current?.focus()) {
+      video.scrollIntoView({ block: "center", behavior:
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    }
+    if (video.error) video.load();
+    void video.play().catch(() => {
+      // If the browser blocks scripted playback, its own play button still works.
+      if (video.error) setStatus("failed");
+    });
   }
 
   return <section ref={hero} className="landing-hero" aria-labelledby="hero-title">
@@ -54,19 +53,55 @@ export function LandingHero() {
           </p>
           <div className="landing-hero-actions">
             <Link href="/login" className="landing-primary-link">
-              Start presenting <ArrowUpRight size={18} aria-hidden="true" />
+              Start presenting free <ArrowUpRight size={18} aria-hidden="true" />
             </Link>
             <button type="button" className="landing-secondary-link" onClick={showDemo} aria-controls="slide-demo">
               Watch the demo <Play size={16} fill="currentColor" aria-hidden="true" />
             </button>
+            <div className="hero-try">
+              <a href="#off-script" onClick={() => player.current?.pause()}>
+                <Mic size={17} aria-hidden="true" />Try with your mic
+              </a>
+              <span>No sign-in needed</span>
+            </div>
+          </div>
+          <div className="landing-hero-note">
+            <span><LockKeyhole size={16} aria-hidden="true" />Encrypted document storage</span>
+            <span><Files size={16} aria-hidden="true" />PDF, PowerPoint and more</span>
           </div>
         </div>
         <div className="hero-stage-slot" ref={slot}>
-          <LandingStage mic={mic} demo={demo} onChange={setDemo} ref={stage} />
-        </div>
-        <div className="landing-hero-note">
-          <span><Mic size={16} />You control the mic</span>
-          <span><Files size={16} />PDF, PowerPoint and more</span>
+          <div className="hero-video">
+            <video
+              id="slide-demo"
+              ref={player}
+              aria-label="Sample Noonpot pitch with Klydie’s on-screen transcript"
+              controls={status !== "ready"}
+              tabIndex={status === "ready" ? -1 : 0}
+              playsInline
+              preload="none"
+              width={2304}
+              height={1446}
+              poster="/landing/noonpot-poster.webp"
+              src="/landing/noonpot-demo.mp4"
+              onError={() => setStatus("failed")}
+              onPlaying={() => setStatus("active")}
+            >
+              <track kind="captions" srcLang="en" label="English" src="/landing/noonpot-en.vtt" />
+            </video>
+            {status === "ready" && <button
+              className="hero-video-play"
+              type="button"
+              aria-label="Play the Noonpot demo"
+              aria-controls="slide-demo"
+              onClick={showDemo}
+            >
+              <span><Play size={19} fill="currentColor" aria-hidden="true" /></span>
+            </button>}
+            {status === "failed" && <p role="alert">
+              The demo couldn’t load. <a href="/landing/noonpot-demo.mp4">Open the video directly</a>.
+            </p>}
+          </div>
         </div>
       </div>
     </div>

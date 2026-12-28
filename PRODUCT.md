@@ -60,7 +60,7 @@ controls and semantic regions; do not rely on color alone to explain state.
 
 ## Public entry and workspace
 
-The public `/` route introduces the product with a clear Start presenting path to
+The public `/` route introduces the product with a Start presenting free link to
 `/login`. The healthy login page centers a branded welcome card with the genuine Google
 sign-in button as its only sign-in method. Existing bounded cookie restoration is reused: a new valid sign-in opens
 `/workspace`, a valid restored session keeps its protected library/presenter URL,
@@ -69,10 +69,14 @@ components stay unmounted until bootstrap resolves and a valid session exists.
 The root provider stays mounted across navigation. The public page gives each
 major feature space: less clicker/operator coordination, live voice following
 from deck context, supported numbered/topic commands, existing-deck preparation,
-Hold/Resume/Stop/manual override and focused presentation view. The hero uses a broad illustrative projector stage with native topic choices.
-The original credited photograph supports the human benefit section below it.
-The examples are visibly fictional. Try with mic lets a visitor read a cue in the
-hero or say a reply in Go off script. The demos share a five-minute guest session.
+Hold/Resume/Stop/manual override and focused presentation view. The hero shows a recording
+of the Noonpot pitch with its on-screen transcript. Visitors can play it without
+microphone access. The Try with your mic link goes straight to the sample deck
+below the video. It does not start listening.
+The three setup steps follow the sample. Show the phone microphone, manual controls
+and use cases before explaining storage encryption and workspace permissions.
+In Try it yourself, visitors can select a reply or use Try with mic to start a
+five-minute guest session.
 The server sends audio to ElevenLabs and matches the sample topics. Klydie pays
 for transcription. Visitors need no account or credits. Manual controls work
 without microphone access.
@@ -81,7 +85,7 @@ Use “live voice following” without an unmeasured numerical latency claim. Co
 examples use supported cardinal forms such as “Go to slide three” and “Go to the
 slide about payments”; ordinal and chained requests are not advertised. Practical
 FAQ explains the internet requirement, upload limits, finalized speech, ambiguous
-matches and the existing transition spacing. No offline support, perfect accuracy,
+matches and document privacy. No offline support, perfect accuracy,
 zero-click guarantee, automatic deck generation, pricing or customer results are
 claimed. The public visual register pairs self-hosted Manrope with selective licensed
 Petrona italic. A user-triggered topic/slide handoff demonstrates the idea without

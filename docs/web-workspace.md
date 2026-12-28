@@ -13,16 +13,18 @@ or invalid/expired auth and uses route replacement to `/login`. The existing
 provider stays mounted across these routes. Leaving the workspace runs
 its existing capture/resource cleanup and never automatically resumes audio.
 
-The expanded public page uses a compact photo hero, mixed sans/italic typography,
+The expanded public page uses the Noonpot video in the hero, mixed sans/italic typography,
 detailed feature sections and clearly labelled interactive examples. It explains live
 voice following and supported commands without promising a fixed response time.
-Try with mic streams mono PCM at 16 kHz through the API to ElevenLabs.
+The hero plays on request and pauses when it leaves view. It uses no microphone.
+When a visitor selects **Try with mic**, the browser streams mono PCM at 16 kHz
+through the API to ElevenLabs.
 Set the public API origin as for the workspace and include the page origin in
-the backend’s `LIVE_ALLOWED_ORIGINS`. Use HTTPS or localhost. Both examples
-share a five-minute guest session in the tab. The WebSocket routes are
-`/v1/demo/hero/stream` and `/v1/demo/replies/stream`. The server sends only
-sample actions and status updates. It saves no recording or transcript.
-The demos use no workspace API or credits.
+the backend’s `LIVE_ALLOWED_ORIGINS`. Use HTTPS or localhost. The guest demo uses a
+five-minute session in the tab and connects to `/v1/demo/replies/stream`.
+The server sends only sample actions and status updates. It saves no recording
+or transcript.
+The guest demo uses no workspace API or credits.
 Listening stops when the control leaves view, the tab is hidden, the visitor
 stops it, or 30 seconds pass without a speech result. It never resumes on its own.
 
@@ -114,6 +116,22 @@ Hold, Stop, errors and session changes cancel it. The browser discards a timer
 that runs more than 500 ms late.
 The state bridge coalesces rapid controls to the latest snapshot while waiting
 for server acknowledgment/readiness. Audio is gated during that transition.
+
+## Phone controls
+
+Pair at `/mic`, compare the codes, and approve the phone on the presentation
+screen. Select **Enable microphone** on the phone to test the level. This step
+does not start a paid session.
+
+On a direct connection, **Start following** and **Resume** ask the presentation
+device to start listening. **Hold** releases the mic and keeps the phone paired.
+**Resume** turns the mic back on and continues the same transcript. **Stop**
+finishes the session and disconnects the phone. Muting and disconnecting are
+separate from Stop.
+
+The presentation device still owns the live session. The WebRTC data channel
+carries only commands and status. If the browsers use the audio relay or the
+channel is unavailable, use the presentation screen for Following controls.
 
 ## Microphone lifecycle
 

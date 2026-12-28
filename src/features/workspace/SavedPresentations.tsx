@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Check, FileText, FileUp, LayoutGrid, List, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, FileText, FileUp, LayoutGrid, List, LockKeyhole, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { presentationsApi, useListPresentationsInfiniteQuery } from "@/features/presentations/presentationsApi";
 import { documentTitle } from "@/features/presentations/documentFormats";
 import type { PresentationSummary } from "@/features/presentations/presentationTypes";
@@ -443,6 +443,12 @@ export function SavedPresentations({
           {presentations.length} {presentations.length === 1 ? "deck" : "decks"}{query.hasNextPage ? " shown" : ""}
           <span aria-hidden="true"> · </span>{readyCount} ready to present
         </p>}
+        <p className="library-privacy" id="library-privacy">
+          <LockKeyhole size={16} aria-hidden="true" />
+          <span>{scope
+            ? <><strong>Shared workspace.</strong> Documents are encrypted. Workspace permissions control who can view and present them.</>
+            : <><strong>Private to you.</strong> Klydie encrypts your documents. Only you can open them after you sign in.</>}</span>
+        </p>
       </div>
       <div className="library-heading-actions">
         {canUpload && (!emptyLibrary || (scope && canManage)) && <button
@@ -450,6 +456,7 @@ export function SavedPresentations({
           className={panelOpen ? "button secondary" : "button primary"}
           disabled={!authenticated || uploading}
           aria-controls="library-upload"
+          aria-describedby="library-privacy"
           aria-expanded={emptyLibrary ? undefined : panelOpen}
           onClick={() => {
             if (emptyLibrary) {
@@ -478,7 +485,8 @@ export function SavedPresentations({
         <h2>No presentations yet</h2>
         <p>Upload your first deck to preview it and start presenting.</p>
       </div>}
-      <UploadPanel controller={controller} library onUploaded={onUploaded} members={scope && canManage ? members ?? [] : undefined} />
+      <UploadPanel controller={controller} library shared={Boolean(scope)}
+        onUploaded={onUploaded} members={scope && canManage ? members ?? [] : undefined} />
     </div>}
     {!canUpload && !canManage && emptyLibrary &&
       <p>Your workspace owner has not assigned you any decks yet.</p>}

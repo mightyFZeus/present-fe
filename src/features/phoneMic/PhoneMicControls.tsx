@@ -84,7 +84,7 @@ export function PhoneMicDialogs({ capture, ready }: { capture: CaptureController
       closeLabel="Keep presenting without audio" close={() => store.dispatch(presentationPhoneOptionsChanged(false))}>
       <div className="phone-recovery">
         <p>{lost ? phone.problem || "Choose a microphone to continue following your voice."
-          : "Tap Enable microphone on your phone, then select Resume here. You can also choose another microphone."}</p>
+          : "Select Resume on the phone if available, or enable its microphone and resume here. You can also choose another microphone."}</p>
         <button className="button primary" disabled={!ready || !enabled} onClick={() => choose("phone")}>
           <Smartphone size={17} aria-hidden="true" /> Reconnect phone
         </button>
@@ -103,6 +103,7 @@ export function PhoneMicDialogs({ capture, ready }: { capture: CaptureController
     {confirm ? <div className="pair-confirm" aria-live="polite">
       <p>Approve only if the phone shows this number.</p>
       <span className="pair-number">{phone.code}</span>
+      <p>On a direct connection, this phone can start, hold, resume and stop Following for this deck. Live audio uses workspace credits.</p>
       <div>
         <button className="button secondary" onClick={cancel}>Reject phone</button>
         <button className="button primary" onClick={() => phone.approve()}>Approve phone</button>
@@ -127,7 +128,7 @@ export function PhoneMicControls({ phone, disabled }: { phone: PhoneMicHost; dis
       {(status === "waiting" || status === "confirm") && "Pairing your phone…"}
       {status === "linking" && "Connecting phone audio…"}
       {phone.relay && <span className="pair-route">Via Klydie</span>}
-      {status === "paused" && "Phone connected. Tap Enable microphone on your phone."}
+      {status === "paused" && "Phone connected. Turn on the mic or resume on your phone."}
       {status === "ready" && "Phone microphone ready. Start Following when you are ready."}
       {status === "starting" && "Waiting for phone audio…"}
       {status === "streaming" && "Phone microphone active"}

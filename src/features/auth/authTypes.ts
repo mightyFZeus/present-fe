@@ -7,6 +7,7 @@ export interface PublicUser {
 }
 
 export interface GoogleSignInResponse {
+  onboardingRequired?: boolean;
   accessToken: string;
   expiresIn: number;
   user: PublicUser;

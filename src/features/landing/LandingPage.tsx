@@ -5,8 +5,7 @@ import { LandingHeader } from "./LandingHeader";
 import { LandingHero } from "./LandingHero";
 import { LandingBenefits } from "./LandingBenefits";
 import { AutomaticFollowingSection } from "./AutomaticFollowingSection";
-import { VoiceCommandsSection } from "./VoiceCommandsSection";
-import { HowItWorks } from "./LandingSections";
+import { HowItWorks, PrivacySection, UseCasesSection } from "./LandingSections";
 import { PresenterControlsSection } from "./PresenterControlsSection";
 import { LandingFaq } from "./LandingFaq";
 import { LandingFooter } from "./LandingFooter";
@@ -23,11 +22,12 @@ export function LandingPage() {
     </div>
     <main id="main-content" tabIndex={-1}>
       <LandingHero />
-      <LandingBenefits />
       <AutomaticFollowingSection />
-      <VoiceCommandsSection />
       <HowItWorks />
+      <LandingBenefits />
       <PresenterControlsSection />
+      <UseCasesSection />
+      <PrivacySection />
       <LandingFaq />
     </main>
     <LandingFooter />

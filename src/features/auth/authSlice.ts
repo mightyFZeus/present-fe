@@ -4,6 +4,7 @@ import type { PublicUser } from "./authTypes";
 export interface AuthState {
   accessToken: string | null;
   user: PublicUser | null;
+  onboardingRequired: boolean;
   expiresAt: number | null;
   browserSessionId: string | null;
   generation: number;
@@ -18,6 +19,7 @@ export interface AuthState {
 const initialState: AuthState = {
   accessToken: null,
   user: null,
+  onboardingRequired: false,
   expiresAt: null,
   browserSessionId: null,
   generation: 0,
@@ -73,6 +75,7 @@ const slice = createSlice({
       expiresAt: number;
       browserSessionId?: string | null;
       user: PublicUser;
+      onboardingRequired?: boolean;
     }>) {
       if (state.generation !== action.payload.generation ||
           state.loginAttempt !== action.payload.attempt) return;
@@ -81,6 +84,7 @@ const slice = createSlice({
       state.signedOut = false;
       state.accessToken = action.payload.accessToken;
       state.user = action.payload.user;
+      state.onboardingRequired = action.payload.onboardingRequired === true;
       state.expiresAt = action.payload.expiresAt;
       state.browserSessionId = action.payload.browserSessionId ?? null;
       state.generation += 1;
@@ -94,6 +98,7 @@ const slice = createSlice({
       expiresAt: number;
       browserSessionId: string | null;
       user: PublicUser;
+      onboardingRequired?: boolean;
     }>) {
       const session = action.payload;
       if (state.generation !== session.generation || state.loginAttempt !== session.attempt ||
@@ -102,6 +107,7 @@ const slice = createSlice({
       state.accessToken = session.accessToken;
       state.expiresAt = session.expiresAt;
       state.user = session.user;
+      state.onboardingRequired = session.onboardingRequired === true;
     },
     sessionCleared(state, action: PayloadAction<{ reason?: string; signedOut?: boolean; bootstrapPending?: boolean } | undefined>) {
       state.restoreStatus = action.payload?.bootstrapPending ? "idle" : "ready";
@@ -109,6 +115,7 @@ const slice = createSlice({
       state.signedOut = action.payload?.signedOut ?? false;
       state.accessToken = null;
       state.user = null;
+      state.onboardingRequired = false;
       state.expiresAt = null;
       state.browserSessionId = null;
       state.generation += 1;

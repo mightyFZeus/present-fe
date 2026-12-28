@@ -1,8 +1,15 @@
+import { isFollowAction, isFollowState, type FollowAction, type FollowState } from "./following";
+
+const controlsLabel = "klydie-following";
+
 type Signal = { type: string; value?: string; iceServers?: RTCIceServer[] };
 type Role = "host" | "phone";
 
 export interface LinkEvents {
   event(type: string, value: string): void;
+  command?(action: FollowAction): void;
+  following?(state?: FollowState): void;
+  controlsReady?(): void;
   audio?(frame: ArrayBuffer): void;
   lost(): void;
 }
@@ -12,6 +19,8 @@ export interface LinkEvents {
 export class MicLink {
   private socket: WebSocket;
   private peer?: RTCPeerConnection;
+  private channel?: RTCDataChannel;
+  private controlRevision = 0;
   private sender?: RTCRtpSender;
   private receiver?: RTCRtpReceiver;
   private playback?: HTMLAudioElement;
@@ -61,21 +70,36 @@ export class MicLink {
     this.events.lost();
   };
 
-  close() {
+  close(notifyStop = false) {
     if (this.closed) return;
+    const flushing = notifyStop && this.sendControl("stopped") && this.channel;
     this.closed = true;
     clearInterval(this.pulse);
     clearTimeout(this.timeout);
     window.removeEventListener("pagehide", this.fail);
     this.socket.onopen = this.socket.onmessage = this.socket.onerror = this.socket.onclose = null;
-    this.socket.close();
-    this.releasePeer();
+    const finish = () => {
+      this.socket.close();
+      this.releasePeer();
+    };
+    if (!flushing) return finish();
+    // Let the ordered channel flush the final confirmation before closing
+    // signaling. The host has already stopped consuming audio and commands.
+    const timer = setTimeout(finish, 500);
+    flushing.onclose = () => { clearTimeout(timer); finish(); };
+    flushing.close();
   }
 
   private releasePeer() {
     clearTimeout(this.timeout);
     const peer = this.peer;
     this.peer = undefined;
+    const channel = this.channel;
+    this.channel = undefined;
+    if (channel) {
+      channel.onopen = channel.onclose = channel.onmessage = null;
+      channel.close();
+    }
     this.sender = undefined;
     if (this.receiver?.track) this.receiver.track.onended = null;
     this.receiver = undefined;
@@ -85,6 +109,52 @@ export class MicLink {
       this.playback = undefined;
     }
     peer?.close();
+  }
+
+  // A reliable, ordered channel on the approved audio peer. It carries only
+  // following commands and state, never deck content, tokens or audio.
+  private bindControls(pc: RTCPeerConnection, channel: RTCDataChannel) {
+    if (this.closed || this.peer !== pc || this.channel || channel.label !== controlsLabel) {
+      channel.close();
+      return;
+    }
+    this.channel = channel;
+    channel.onopen = () => {
+      if (!this.closed && this.channel === channel) this.events.controlsReady?.();
+    };
+    channel.onmessage = ({ data }) => {
+      if (this.channel !== channel || this.closed || this.socket.readyState !== 1 ||
+          typeof data !== "string" || data.length > 32) return;
+      const match = /^([a-z]+):([1-9]\d{0,14})$/.exec(data);
+      if (!match) return;
+      const [, value, revision] = match;
+      if (this.role === "phone" && isFollowState(value) && Number(revision) >= this.controlRevision) {
+        this.controlRevision = Number(revision);
+        this.events.following?.(value);
+      } else if (this.role === "host" && isFollowAction(value) && Number(revision) === this.controlRevision) {
+        this.events.command?.(value);
+      }
+    };
+    channel.onclose = () => {
+      if (this.channel !== channel) return;
+      this.channel = undefined;
+      this.events.following?.();
+    };
+    if (channel.readyState === "open") this.events.controlsReady?.();
+  }
+
+  sendControl(value: FollowAction | FollowState) {
+    if (this.channel?.readyState !== "open" || this.closed || this.switching) return false;
+    try {
+      // An old Start must not survive a mute and fresh mic check. Keep the
+      // same revision from startup through live so Stop works across both.
+      if (this.role === "host" && (!this.controlRevision ||
+          value === "ready" || value === "resumable" || value === "starting")) {
+        this.controlRevision++;
+      }
+      this.channel.send(`${value}:${this.controlRevision}`);
+      return true;
+    } catch { return false; }
   }
 
   // A failed media path must not invalidate a healthy, approved pairing.
@@ -132,7 +202,7 @@ export class MicLink {
       const pc = this.peer = new RTCPeerConnection({ iceServers });
       this.timeout = setTimeout(this.fallback, this.supportsRelay ? 8500 : 24_000);
       pc.onconnectionstatechange = () => {
-        if (this.peer !== pc) return;
+        if (this.closed || this.peer !== pc) return;
         if (["disconnected", "failed", "closed"].includes(pc.connectionState)) this.fallback();
         else if (pc.connectionState === "connected" && !this.connected) {
           this.connected = true;
@@ -142,10 +212,15 @@ export class MicLink {
       };
       if (this.role === "phone") {
         this.sender = pc.addTransceiver("audio", { direction: "sendonly" }).sender;
+        if (this.supportsRelay && pc.createDataChannel) {
+          try { this.bindControls(pc, pc.createDataChannel(controlsLabel)); }
+          catch { /* Keep direct audio on browsers without data channels. */ }
+        }
         await this.describe(pc, await pc.createOffer());
       } else {
+        pc.ondatachannel = ({ channel }) => this.bindControls(pc, channel);
         pc.ontrack = ({ receiver, track }) => {
-          if (this.peer !== pc) return;
+          if (this.closed || this.peer !== pc) return;
           if (track.kind !== "audio" || this.receiver) return this.fallback();
           this.receiver = receiver;
           track.onended = this.fallback;
@@ -161,8 +236,12 @@ export class MicLink {
     }
     if (type === "offer" || type === "answer") {
       const pc = this.peer;
+      const media = value.match(/^m=.*/gm) ?? [];
+      const audioOnly = media.length === 1 && media[0].startsWith("m=audio ");
+      const withControls = this.supportsRelay && media.length === 2 &&
+        media[0].startsWith("m=audio ") && /^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel$/.test(media[1]);
       if (!pc || (type === "offer") !== (this.role === "host") ||
-          value.match(/^m=/gm)?.length !== 1 || !/^m=audio /m.test(value)) return this.fallback();
+          (!audioOnly && !withControls)) return this.fallback();
       await pc.setRemoteDescription({ type, sdp: value });
       if (type === "offer" && this.peer === pc) await this.describe(pc, await pc.createAnswer());
       return;

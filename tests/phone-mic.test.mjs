@@ -3,9 +3,12 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import axios from "axios";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 process.env.NEXT_PUBLIC_API_BASE_URL = "https://api.example";
 const load = createRequire(import.meta.url);
+load.extensions[".css"] = () => {};
 const { pairingQR } = load("../src/features/phoneMic/qr.ts");
 const { PhoneInput } = load("../src/features/phoneMic/PhoneInput.ts");
 const { api } = load("../src/store/services/api.ts");
@@ -248,7 +251,22 @@ test("a blocked peer connection negotiates relay without a new code or stale dir
   link.close();
 });
 
-async function livePhone(t, relay, { deferAttach, mediaSession, delayedWake } = {}) {
+function controlsChannel() {
+  return {
+    sent: [], revision: 1, label: "klydie-following", readyState: "open",
+    send(data) {
+      const [value, revision] = data.split(":");
+      this.revision = Number(revision);
+      this.sent.push(value);
+    },
+    emit(value, revision = this.revision) {
+      this.onmessage?.({ data: typeof value === "string" ? value + ":" + revision : value });
+    },
+    close() { this.readyState = "closed"; this.onclose?.(); },
+  };
+}
+
+async function livePhone(t, relay, { deferAttach, mediaSession, delayedWake, channel } = {}) {
   const socket = new Socket();
   const doc = Object.assign(new EventTarget(), { hidden: false });
   let phone;
@@ -276,6 +294,7 @@ async function livePhone(t, relay, { deferAttach, mediaSession, delayedWake } = 
   globalStub(t, "WebSocket", class { constructor() { return socket; } });
   globalStub(t, "RTCPeerConnection", class {
     iceGatheringState = "complete";
+    createDataChannel = channel ? () => channel : undefined;
     addTransceiver() {
       audio.peer = this;
       audio.sender = { replaceTrack(next) {
@@ -320,6 +339,7 @@ async function livePhone(t, relay, { deferAttach, mediaSession, delayedWake } = 
   assert.equal(state.status, "ready");
   return {
     socket, phone, wake, track, ...audio,
+    details: () => state,
     state: () => state.status, issue: () => state.issue, attached: () => attached, captures: () => captures,
     hide(hidden = true) { doc.hidden = hidden; doc.dispatchEvent(new Event("visibilitychange")); },
     async start(expected = "streaming") {
@@ -561,4 +581,137 @@ test("after a hidden interruption, a manual retry keeps the screen awake until m
   assert.equal(mic.wake.released, false);
   mic.phone.pause();
   assert.equal(mic.wake.released, true);
+});
+
+test("phone controls reflect only host-confirmed Following, separate from microphone status", () => {
+  const { PhoneFollowingControls } = load("../src/features/phoneMic/PhonePage.tsx");
+  const view = (following, status = "ready") => renderToStaticMarkup(React.createElement(
+    PhoneFollowingControls, { state: { following, status }, command() {} },
+  ));
+  assert.equal(view(undefined, "streaming"), "");
+  assert.equal(view("off", "paused"), "");
+  assert.match(view("ready"), /Start following/);
+  assert.doesNotMatch(view("ready"), /Stop following/);
+  assert.match(view("starting"), /Starting…/);
+  assert.match(view("live", "streaming"), /Hold/);
+  assert.match(view("held", "paused"), /Resume/);
+  for (const phase of ["starting", "live", "held", "resumable"]) {
+    assert.match(view(phase), /Stop following/);
+  }
+});
+
+test("a phone tap requests start once, releases on Hold and waits for fresh readiness on Resume", async (t) => {
+  const channel = controlsChannel();
+  const mic = await livePhone(t, false, { channel });
+  const { phone } = mic;
+  phone.command("start");
+  channel.emit("ready");
+  assert.deepEqual(channel.sent, []);
+  phone.command("start");
+  phone.command("start");
+  assert.deepEqual(channel.sent, ["start"]);
+  assert.equal(mic.state(), "ready");
+  channel.emit("starting");
+  await mic.start();
+  assert.equal(mic.details().following, "starting");
+  channel.emit("live");
+  phone.command("hold");
+  assert.equal(mic.track.enabled, false);
+  channel.emit("held");
+  assert.equal(mic.details().pending, "hold");
+  mic.socket.emit("hold");
+  assert.equal(mic.socket.sent.filter(({ type }) => type === "paused").length, 1);
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(mic.state(), "paused");
+  mic.track.readyState = "live";
+  mic.track.enabled = true;
+  phone.command("resume");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(mic.captures(), 2);
+  assert.equal(mic.state(), "ready");
+  assert.deepEqual(channel.sent, ["start", "hold"]);
+  channel.emit("resumable");
+  channel.emit("resumable"); // A rejection must never retry automatically.
+  assert.deepEqual(channel.sent, ["start", "hold", "resume"]);
+  channel.emit("starting");
+  await mic.start();
+  channel.emit("live");
+  phone.command("stop");
+  assert.equal(mic.track.enabled, false);
+  channel.emit("stopped");
+  assert.equal(mic.state(), "idle");
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(channel.readyState, "closed");
+  assert.deepEqual(channel.sent, ["start", "hold", "resume", "stop"]);
+});
+
+test("a late live update cannot cancel Stop while the phone waits for confirmation", async (t) => {
+  const channel = controlsChannel();
+  const mic = await livePhone(t, false, { channel });
+  channel.emit("starting");
+  await mic.start();
+  mic.phone.command("stop");
+  channel.emit("live");
+  assert.equal(mic.details().pending, "stop");
+  assert.equal(mic.track.enabled, false);
+  channel.close();
+  assert.equal(mic.track.readyState, "ended");
+  assert.equal(mic.socket.sent.at(-1).type, "paused");
+});
+
+test("relay fallback drops stale controls and requires fresh microphone consent", async (t) => {
+  const channel = controlsChannel();
+  const mic = await livePhone(t, false, { channel });
+  channel.emit("ready");
+  mic.socket.emit("relay");
+  channel.emit("live");
+  mic.phone.command("start");
+  assert.equal(mic.details().following, undefined);
+  assert.equal(mic.state(), "paused");
+  assert.deepEqual(channel.sent, []);
+});
+
+test("only a current approved phone can request startup and cancel it before billing", async (t) => {
+  const { store, socket, capture, urls, local } = await fixture(t);
+  const doc = { hidden: true };
+  globalStub(t, "document", doc);
+  const pc = { close() {} };
+  globalStub(t, "RTCPeerConnection", class {
+    constructor() { return pc; }
+  });
+  socket.emit("confirm", "1234");
+  capture.phone.approve();
+  socket.emit("approved", "relay");
+  pc.connectionState = "connected";
+  pc.onconnectionstatechange();
+  const channel = controlsChannel();
+  pc.ondatachannel({ channel });
+  assert.deepEqual(channel.sent, ["off"]);
+  channel.emit("start");
+  socket.emit("ready");
+  channel.emit("start");
+  assert.equal(store.getState().workspace.mic.status, "off");
+  doc.hidden = false;
+  const stale = channel.revision;
+  socket.emit("paused");
+  socket.emit("ready");
+  assert.notEqual(channel.revision, stale);
+  channel.emit("start", stale);
+  channel.onmessage({ data: "start" });
+  assert.equal(store.getState().workspace.mic.status, "off");
+  for (const invalid of ["resume", "stop", "hold", "live", "next", { type: "start" }]) channel.emit(invalid);
+  assert.equal(store.getState().workspace.mic.status, "off");
+  channel.emit("start");
+  channel.emit("start");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(store.getState().workspace.mic.status, "permission");
+  assert.equal(socket.sent.filter((msg) => msg.type === "start").length, 1);
+  assert.equal(channel.sent.at(-1), "starting");
+  channel.emit("stop");
+  channel.emit("start");
+  assert.equal(channel.sent.at(-1), "stopped");
+  assert.equal(store.getState().workspace.phone, "computer");
+  assert.equal(store.getState().workspace.mic.status, "off");
+  assert.equal(local(), 0);
+  assert.deepEqual(urls, ["/v1/phone-mics"]);
 });

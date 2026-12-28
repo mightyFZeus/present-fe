@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
+import { NameOnboarding } from "@/features/auth/NameOnboarding";
 import { BrandMark } from "@/components/BrandMark";
 import {
   logout,
@@ -160,6 +161,8 @@ export function WorkspaceInvite() {
       setBusy(false);
     }
   }
+
+  if (stage === "existing-account" && auth.onboardingRequired) return <NameOnboarding />;
 
   return <main className="auth-page">
     <section className="auth-login" aria-labelledby="invite-title">

@@ -135,6 +135,9 @@ test("library cards are native links with sibling actions and an empty upload st
   const render = () => renderToStaticMarkup(React.createElement(Provider, { store: f.store }, React.createElement(SavedPresentations, { controller })));
   const filled = render();
   assert.match(filled, /saved-grid/);
+  assert.match(filled, /Private to you.*encrypts your documents.*sign in/);
+  assert.match(filled, /aria-describedby="library-privacy"/);
+  assert.ok(filled.indexOf("Private to you") < filled.indexOf('id="library-upload"'));
   assert.match(filled, new RegExp(`href="/workspace/${A}"`));
   assert.match(filled, /Rename Fictional A.pdf/);
   assert.match(filled, /Delete Fictional A.pdf/);
@@ -356,6 +359,9 @@ test("an empty personal library shows one file picker without a redundant upload
   const html = renderToStaticMarkup(React.createElement(Provider, { store: f.store },
     React.createElement(SavedPresentations, { controller, canUpload: true, canManage: true })));
   assert.match(html, /No presentations yet/);
+  assert.match(html, /Only you can view this file in your personal workspace/);
+  assert.equal(html.match(/aria-describedby="presentation-file-hint upload-privacy"/g)?.length, 2);
+  assert.doesNotMatch(html, /Active workspace members/);
   assert.equal(html.match(/type="file"/g)?.length, 1);
   assert.doesNotMatch(html, /aria-controls="library-upload"|id="library-upload" hidden/);
 });
@@ -372,6 +378,8 @@ test("shared workspace member can open assigned decks without upload or admin co
     React.createElement(SavedPresentations, { controller, scope: B, canManage: false })));
   assert.ok(html.includes(`href="/workspace/${A}?workspace=${B}"`));
   assert.deepEqual(noticesEnabled, [false]);
+  assert.match(html, /Shared workspace.*Documents are encrypted/);
+  assert.doesNotMatch(html, /Private to you|id="upload-privacy"/);
   assert.match(html, /class="saved-format-on-cover">PDF</);
   assert.doesNotMatch(html, /Upload presentation|Rename Fictional|Delete Fictional|Select all shown/);
 });
@@ -421,6 +429,8 @@ test("owners can open shared uploads from Personal but can only manage invites i
   assert.match(shared, /Upload and assign<\/button>/);
   assert.match(shared, /<legend>Assign this deck to members<\/legend>/);
   assert.match(shared, /Team presenter/);
+  assert.match(shared, /Active workspace members can preview this upload/);
+  assert.doesNotMatch(shared, /Private to you/);
   assert.match(shared, /<summary>Edit role.*?Team presenter/);
   assert.match(shared, /Remove<span class="sr-only"> Team presenter/);
   assert.doesNotMatch(shared, /Confirm removal/);
@@ -494,6 +504,8 @@ test("a workspace User sees rename only for their own decks and sees when a deck
   ));
   assert.match(html, /Rename Fictional A/);
   assert.match(html, /Preview only/);
+  assert.match(html, /Active workspace members can preview this upload/);
+  assert.doesNotMatch(html, /Private to you|personal workspace/);
   assert.doesNotMatch(html, /Rename Fictional B|Assign presenters|Delete Fictional/);
 });
 

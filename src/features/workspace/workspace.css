@@ -434,6 +434,18 @@
 .library-heading-copy em { color: var(--studio-mint); }
 .library-summary { color: #b2c5bd; margin-top: 12px; font-size: .93rem; }
 .library-summary span { margin-inline: 6px; }
+.library-privacy {
+  display: flex;
+  gap: 8px;
+  max-width: 60ch;
+  margin-top: 12px;
+  color: #b2c5bd;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+.library-privacy svg { flex: none; margin-top: 2px; }
+.library-privacy svg, .library-privacy strong { color: var(--studio-mint); }
+.upload-privacy { margin: 0 0 16px; font-size: .9rem; line-height: 1.5; }
 .library-heading-actions .icon-button { color: var(--studio-cream); border-color: #53635e; }
 .library-heading-actions .icon-button:disabled svg { opacity: .7; }
 .library-heading-actions .primary {

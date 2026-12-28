@@ -8,6 +8,7 @@ import { orderedCookieRequest, cookieCoordinationError } from "./authSessionHelp
 import type { PublicUser, SignedInSession } from "./authTypes";
 
 function readSession(value: unknown): {
+  onboardingRequired: boolean;
   accessToken: string;
   expiresAt: number;
   browserSessionId: string | null;
@@ -16,6 +17,7 @@ function readSession(value: unknown): {
   if (!isRecord(value) || typeof value.accessToken !== "string" ||
       !value.accessToken || typeof value.expiresIn !== "number" ||
       !Number.isFinite(value.expiresIn) || value.expiresIn <= 0 || !isRecord(value.user)) return;
+  if (value.onboardingRequired !== undefined && typeof value.onboardingRequired !== "boolean") return;
   const user = value.user;
   if (["id", "firstName", "lastName", "createdAt", "updatedAt"].some((key) => typeof user[key] !== "string")) return;
   try {
@@ -27,6 +29,7 @@ function readSession(value: unknown): {
     const expiresAt = Math.min(Date.now() + value.expiresIn * 1000, decoded.exp * 1000);
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return;
     return {
+      onboardingRequired: value.onboardingRequired === true,
       accessToken: value.accessToken,
       expiresAt,
       browserSessionId: typeof decoded.sid === "string" && decoded.sid ? decoded.sid : null,

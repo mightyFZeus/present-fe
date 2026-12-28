@@ -13,7 +13,6 @@ const { Provider, useSelector, useStore } = load("react-redux");
 const { AppRouterContext } = await import("vinext/shims/internal/app-router-context");
 const { makeStore } = load("../src/store/store.ts");
 const { api } = load("../src/store/services/api.ts");
-const { AuthGate } = load("../src/features/auth/AuthGate.tsx");
 const { StoreProvider } = load("../src/components/providers/StoreProvider.tsx");
 // The home link is a DOM boundary, not the auth route under test. Preserve its
 // anchor semantics without running Next's browser-only intersection/prefetch
@@ -21,6 +20,7 @@ const { StoreProvider } = load("../src/components/providers/StoreProvider.tsx");
 const linkId = load.resolve("next/link");
 const originalLink = load(linkId);
 load.cache[linkId].exports = { __esModule: true, default: ({ children, ...props }) => React.createElement("a", props, children) };
+const { AuthGate } = load("../src/features/auth/AuthGate.tsx");
 const { LoginScreen } = load("../src/features/auth/LoginScreen.tsx");
 const { WorkspaceInvite } = load("../src/features/workspace/WorkspaceInvite.tsx");
 load.cache[linkId].exports = originalLink;
@@ -190,4 +190,54 @@ test("provider replay keeps a protected presentation pending between detach and 
   assert.match(restored.html, /Protected presentation aaaaaaaa/);
   assert.deepEqual(r.replacements, []);
   assert.equal(f.calls.some((call) => call.url.endsWith("/logout")), false);
+});
+
+test("pending Google users see editable names before login redirects or protected pages mount", (t) => {
+  const { store } = fixture(t);
+  const view = renderer(t, store);
+  let mounts = 0;
+  function PrivatePage() {
+    mounts++;
+    return null;
+  }
+  for (const lastName of ["Presenter", ""]) {
+    const auth = store.getState().auth;
+    store.dispatch(sessionEstablished({
+      generation: auth.generation, attempt: auth.loginAttempt,
+      user: { ...user, lastName }, onboardingRequired: true,
+      accessToken: token(), expiresAt: Date.now() + 60_000,
+    }));
+    for (const element of [
+      React.createElement(LoginScreen),
+      React.createElement(AuthGate, null, React.createElement(PrivatePage)),
+    ]) {
+      const screen = view.render(element);
+      assert.match(screen.html, /<input(?=[^>]*name="firstName")(?=[^>]*autoComplete="given-name")(?=[^>]*required)[^>]*value="Test"/i);
+      assert.match(screen.html, new RegExp('<input(?=[^>]*name="lastName")(?=[^>]*autoComplete="family-name")(?=[^>]*required)[^>]*value="' + lastName + '"', "i"));
+      assert.match(screen.html, /Save and continue/);
+      assert.match(screen.html, /Sign out/);
+      assert.doesNotMatch(screen.html, /auth-google-button/);
+      view.commit(screen);
+    }
+  }
+  assert.deepEqual(view.replacements, []);
+  assert.equal(mounts, 0);
+  authenticate(store);
+  view.commit(view.render(React.createElement(LoginScreen)));
+  assert.deepEqual(view.replacements, ["/workspace"]);
+});
+
+test("billing keeps the requested plan behind the same name form", (t) => {
+  const { setNavigationContext } = load("next/navigation");
+  const { BillingPage } = load("../src/features/billing/BillingPage.tsx");
+  setNavigationContext({ pathname: "/billing", searchParams: new URLSearchParams({ plan: "starter" }), params: {} });
+  t.after(() => setNavigationContext(null));
+  const { store } = fixture(t);
+  store.dispatch(sessionEstablished({
+    generation: 0, attempt: 0, user, onboardingRequired: true,
+    accessToken: token(), expiresAt: Date.now() + 60_000,
+  }));
+  const html = renderToStaticMarkup(React.createElement(Provider, { store }, React.createElement(BillingPage)));
+  assert.match(html, /Save and continue/);
+  assert.doesNotMatch(html, /Continue to Paystack|Sign in to continue/);
 });
