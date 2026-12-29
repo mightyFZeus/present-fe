@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 const questions = [
   {
     title: "Can I try Klydie for free?",
-    answer: "Yes. Try the sample slides here without signing in. For your own documents, sign in to see your credit balance. You can buy credits without a subscription.",
+    answer: "Yes. Try the sample slides without signing in, or create a free account to rehearse with your own deck.",
   },
   {
     title: "What can I upload?",
@@ -11,7 +11,7 @@ const questions = [
   },
   {
     title: "Are my documents secure?",
-    answer: "Klydie encrypts stored documents. Only your signed-in account can open files in your personal workspace. Shared workspace permissions control access to shared files. Klydie and its service providers process content to prepare your slides and match them to your speech.",
+    answer: "Klydie encrypts your stored documents. Only you can open files in your personal workspace when you sign in. In a shared workspace, access depends on each member’s role and assignments. Klydie and its service providers process content to prepare your slides and match them to your speech.",
   },
   {
     title: "Do I need to read the slides word for word?",
@@ -19,15 +19,15 @@ const questions = [
   },
   {
     title: "Can I use my phone as a microphone?",
-    answer: "Yes. Choose Use phone as microphone on your laptop. Scan the QR code and approve only if the numbers match. With a direct connection, you can control following from your phone too.",
+    answer: "Yes. Select Use phone as microphone on your laptop and scan the QR code. Approve the phone if the numbers match, then enable its microphone. With a direct connection, you can also start, pause and resume following from your phone.",
   },
   {
     title: "When is my microphone on?",
-    answer: "The sample listens only after you select Try with mic and allow access. It sends audio to ElevenLabs for up to five minutes. Klydie saves no demo recording or transcript. Select Stop mic or scroll away to stop. In your own presentation, Klydie saves a transcript while following. Hold pauses listening and Stop ends the session.",
+    answer: "The demo listens only after you select Try with mic and allow access. Select Stop mic or scroll away to stop. We don’t save demo audio or transcripts. In your own presentation, Klydie saves a transcript while following. Hold pauses listening and Stop ends the session.",
   },
   {
     title: "Does Klydie need an internet connection?",
-    answer: "Yes. Stay connected while Klydie uploads and prepares your document and while it follows your speech.",
+    answer: "Yes. Stay online while you upload your document and while Klydie follows your voice.",
   },
 ];
 

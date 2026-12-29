@@ -10,7 +10,7 @@ export type DemoScene = "hero" | "replies";
 export type DemoTarget = number | "next" | "hold";
 
 const unavailable = "Voice demo unavailable. Try again or use the buttons.";
-const expired = "Your five-minute demo ended. The slide buttons still work.";
+const expired = "The voice demo has ended. You can still use the slide buttons.";
 const idle = "Mic off after 30 seconds without speech.";
 let endActiveDemo: (() => void) | undefined;
 // Only this tab shares a short-lived resume token between the two examples.

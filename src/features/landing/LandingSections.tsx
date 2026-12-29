@@ -1,4 +1,6 @@
-import { AudioLines, FileUp, LockKeyhole, Mic, UserRound, UsersRound } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, AudioLines, FileUp, LockKeyhole, Mic, UserRound, UsersRound } from "lucide-react";
+import { audiences } from "./resourceContent";
 
 const steps = [
   {
@@ -52,19 +54,12 @@ export function PrivacySection() {
   </section>;
 }
 
-const occasions = [
-  ["Business pitches", "When an investor asks about revenue, go back to the numbers as you explain them."],
-  ["Teaching", "Return to a diagram when a student asks how the parts fit together."],
-  ["Conferences", "Walk across the stage with your phone as your mic. Keep your eyes on the audience."],
-  ["Training", "Hold a slide during an exercise and resume when everyone is ready."],
-];
-
 export function UseCasesSection() {
   return <section className="landing-shell landing-uses" aria-labelledby="uses-title">
     <h2 id="uses-title">Built for the way <em>you present.</em></h2>
     <ul>
-      {occasions.map(([title, body]) => <li key={title}>
-        <h3>{title}</h3>
+      {audiences.map(({ title, body, path }) => <li key={title}>
+        <h3><Link href={path}>{title} <ArrowUpRight size={21} aria-hidden="true" /></Link></h3>
         <p>{body}</p>
       </li>)}
     </ul>

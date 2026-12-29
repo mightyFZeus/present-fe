@@ -6,6 +6,8 @@ const load = createRequire(import.meta.url);
 const ts = load("typescript");
 const sourceRoot = fileURLToPath(new URL("../src/", import.meta.url));
 const frameworkAliases = new Map([
+  ["next/server", "vinext/shims/server"],
+  ["next/headers", "vinext/shims/headers"],
   ["next/navigation", "vinext/shims/navigation"],
   ["next/link", "vinext/shims/link"],
   ["next/image", "vinext/shims/image"],

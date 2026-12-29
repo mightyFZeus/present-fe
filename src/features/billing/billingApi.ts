@@ -1,5 +1,7 @@
 import { workspaceId as validWorkspaceId } from "@/features/workspace/workspaceScope";
 import { invalidResponse, isRecord, uuid } from "@/lib/api/responseHelpers";
+import type { ApiRuntime } from "@/lib/api/ApiRuntime";
+import { planAmount, pricingPlans, type Currency } from "@/features/pricing/plans";
 import { api } from "@/store/services/api";
 
 export const paidPlans = ["starter", "pro", "business"] as const;
@@ -25,15 +27,16 @@ export function isBillingReference(value: unknown): value is string {
     /^prezntly-(?:topup-)?[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(value);
 }
 
-export interface BillingUpgradeQuote {
+export type BillingUpgradeQuote = {
   fromPlan: PaidPlan;
   plan: PaidPlan;
-  amountKobo: number;
   addedCredits: number;
   periodEnd: string;
-}
+} & ({ amountKobo: number; amountUsdCents?: never } | { amountUsdCents: number; amountKobo?: never });
 
 interface Checkout {
+  currency: Currency;
+  amountMinor: number;
   reference: string;
   authorizationUrl: string;
   upgrade?: BillingUpgradeQuote;
@@ -46,6 +49,17 @@ interface Subscription {
   periodEnd: string | null;
   remainingCredits: number;
   pendingReference: string | null;
+}
+
+export function checkoutErrorMessage(error?: { message?: string }) {
+  switch (error?.message) {
+    case "Paystack received your payment. Waiting for confirmation.":
+      return "Your payment went through. Please wait for confirmation and don’t pay again.";
+    case "use the same Paystack payment mode as the original plan payment":
+      return "We couldn’t match the original payment to your plan. Contact support before upgrading.";
+    default:
+      return error?.message || "Checkout is unavailable.";
+  }
 }
 
 export function currentPlanName(subscription: Subscription | undefined) {
@@ -62,8 +76,11 @@ interface Payment {
 
 export function isCheckout(value: unknown): value is Checkout {
   if (!isRecord(value) || !isBillingReference(value.reference) ||
+      (value.currency !== "NGN" && value.currency !== "USD") ||
+      typeof value.amountMinor !== "number" || !Number.isSafeInteger(value.amountMinor) || value.amountMinor <= 0 ||
       typeof value.authorizationUrl !== "string" ||
-      (value.upgrade !== undefined && !isUpgradeQuote(value.upgrade))) return false;
+      (value.upgrade !== undefined && (!isUpgradeQuote(value.upgrade) ||
+        (value.currency === "USD" ? value.upgrade.amountUsdCents : value.upgrade.amountKobo) !== value.amountMinor))) return false;
   try {
     const url = new URL(value.authorizationUrl);
     return url.protocol === "https:" && url.host === "checkout.paystack.com" &&
@@ -75,9 +92,11 @@ export function isCheckout(value: unknown): value is Checkout {
 
 function isUpgradeQuote(value: unknown): value is BillingUpgradeQuote {
   if (!isRecord(value)) return false;
-  const { fromPlan, plan, amountKobo, addedCredits, periodEnd } = value;
+  const { fromPlan, plan, amountKobo, amountUsdCents, addedCredits, periodEnd } = value;
+  const amount = amountUsdCents ?? amountKobo;
   return isPaidPlan(fromPlan) && isPaidPlan(plan) && isHigherPaidPlan(fromPlan, plan) &&
-    typeof amountKobo === "number" && Number.isSafeInteger(amountKobo) && amountKobo > 0 &&
+    (amountKobo === undefined) !== (amountUsdCents === undefined) &&
+    typeof amount === "number" && Number.isSafeInteger(amount) && amount > 0 &&
     typeof addedCredits === "number" && Number.isFinite(addedCredits) && addedCredits > 0 &&
     typeof periodEnd === "string" && isDate(periodEnd);
 }
@@ -109,32 +128,73 @@ function billingPath(workspaceId?: string) {
   return workspaceId ? "/v1/workspaces/" + uuid(workspaceId) + "/billing" : "/v1/billing";
 }
 
+type TopUp = { workspaceId?: string } & ({ amountUsd: number } | { amountNaira: number });
+
+async function proofForCheckout(runtime: ApiRuntime, currency: Currency, signal: AbortSignal) {
+  const { generation, user } = runtime.auth();
+  if (!user) return;
+  try {
+    // Request only a short-lived price proof from our own Worker. No bearer token goes there.
+    const { data } = await runtime.client.post("/api/pricing-proof", null, {
+      baseURL: "/",
+      signal,
+      headers: { "x-klydie-buyer": user.id },
+    });
+    if (runtime.isCurrent(generation) && !signal.aborted && data?.currency === currency &&
+        typeof data.pricingProof === "string" && data.pricingProof.length > 0) {
+      return data.pricingProof as string;
+    }
+  } catch {
+    return;
+  }
+}
+
+const pricingError = { status: 409, message: "We couldn’t confirm your price. Reload billing and try again." };
+
 export const billingApi = api.injectEndpoints({
   endpoints: (build) => ({
-    startCheckout: build.mutation<Checkout, PaidPlan | { plan: PaidPlan; workspaceId: string }>({
+    startCheckout: build.mutation<Checkout, PaidPlan | { plan: PaidPlan; workspaceId?: string; currency: Currency }>({
       async queryFn(args, _api, _options, baseQuery) {
-        const { plan, workspaceId } = typeof args === "string" ? { plan: args, workspaceId: undefined } : args;
+        const { plan, workspaceId, currency } = typeof args === "string"
+          ? { plan: args, workspaceId: undefined, currency: "NGN" as const } : args;
+        const pricingProof = await proofForCheckout(_api.extra as ApiRuntime, currency, _api.signal);
+        if (!pricingProof) return { error: pricingError };
         const result = await baseQuery({
           url: billingPath(workspaceId) + "/checkout",
           method: "POST",
-          data: { plan },
+          data: { plan, currency, pricingProof },
         });
         if (result.error) return { error: result.error };
         const checkout = result.data;
-        return isCheckout(checkout) ? { data: checkout } : { error: invalidResponse() };
+        if (!isCheckout(checkout) || checkout.reference.startsWith("prezntly-topup-")) {
+          return { error: invalidResponse() };
+        }
+        const monthly = pricingPlans.find(entry => entry.name === billingPlanNames[plan]);
+        if (checkout.currency !== currency || (checkout.upgrade
+          ? checkout.upgrade.plan !== plan
+          : !monthly || checkout.amountMinor !== planAmount(monthly, currency) * 100)) {
+          return { error: pricingError };
+        }
+        return { data: checkout };
       },
     }),
-    startCreditTopUp: build.mutation<Checkout, number | { amountNaira: number; workspaceId: string }>({
+    startCreditTopUp: build.mutation<Checkout, number | TopUp>({
       async queryFn(args, _api, _options, baseQuery) {
-        const { amountNaira, workspaceId } = typeof args === "number" ? { amountNaira: args, workspaceId: undefined } : args;
+        const topUp: TopUp = typeof args === "number" ? { amountNaira: args } : args;
+        const { workspaceId } = topUp;
+        const currency = "amountUsd" in topUp ? "USD" : "NGN";
+        const amount = "amountUsd" in topUp ? topUp.amountUsd : topUp.amountNaira;
+        const pricingProof = await proofForCheckout(_api.extra as ApiRuntime, currency, _api.signal);
+        if (!pricingProof) return { error: pricingError };
         const result = await baseQuery({
           url: billingPath(workspaceId) + "/top-up",
           method: "POST",
-          data: { amountNaira },
+          data: { currency, pricingProof, [currency === "USD" ? "amountUsd" : "amountNaira"]: amount },
         });
         if (result.error) return { error: result.error };
         const checkout = result.data;
-        return isCheckout(checkout) && !checkout.upgrade &&
+        return isCheckout(checkout) && !checkout.upgrade && checkout.currency === currency &&
+          checkout.amountMinor === amount * 100 &&
           checkout.reference.startsWith("prezntly-topup-")
           ? { data: checkout }
           : { error: invalidResponse() };

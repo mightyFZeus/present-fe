@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { AudioLines, Check, Files } from "lucide-react";
+import { Check } from "lucide-react";
 import { LandingFaq } from "@/features/landing/LandingFaq";
 import { PublicPage } from "@/features/landing/GuidePage";
 import { PublicIntro } from "@/features/landing/PublicIntro";
 import "./pricing.css";
 
 import { Contact } from "@/features/landing/Contact";
-import { creditsPerLiveMinute, pricingPlans } from "./plans";
+import { formatAmount, planAmount, pricingPlans, type Currency } from "./plans";
 export { pricingPlans } from "./plans";
 
 const customPlan = {
@@ -14,61 +14,51 @@ const customPlan = {
   audience: "Larger organizations",
   featured: false,
   price: "By quote",
-  credits: "Agreed allowance",
-  description: "Set a member limit and credit allowance that fit your team.",
+  credits: "Flexible allowance",
+  description: "Choose how many presenters and credits your organization needs.",
 } as const;
 
 const sharedFeatures = [
   "Up to 30 MB and 50 pages per file",
-  "Voice following",
-  "Slide commands",
-  "Hold, resume, and manual controls",
+  "Automatic slide changes",
+  "Voice commands",
+  "Pause, resume and change slides by hand",
   "Focused presentation view",
 ];
 
-const faqs = [
+const faqs = (currency: Currency) => [
   [
-    "Do I have to split my credits like the examples?",
-    "No. Each prepared page costs 1 credit. Each minute of audio sent for transcription costs 5 credits on paid plans. You can split your credits between pages and live time in any proportion.",
+    "Can I present the same deck again?",
+    "Yes. Open the saved deck in your workspace for free. You’ll use credits again when Klydie follows your voice.",
   ],
   [
-    "Can I reuse a deck I have already prepared?",
-    "Yes. Reopening a saved deck uses no preparation credits. Each new live session uses credits based on its live time.",
+    "How do I pay for a plan?",
+    currency === "USD"
+      ? "Choose a plan and pay by card. To renew, make a new payment each month."
+      : "Choose a plan and pay by bank transfer. To renew, make a new payment each month.",
   ],
   [
-    "Can I subscribe to a paid plan now?",
-    "Yes. Choose a paid plan and pay by bank transfer through Paystack. Pay again for each billing cycle.",
+    "Can I add credits without changing plans?",
+    `Yes. Open your profile and select Add credits. Top-ups start at ${currency === "USD" ? "$3" : "₦1,000"} and last 12 months.`,
   ],
   [
-    "Can I buy more credits without changing plans?",
-    "Yes. In your profile, select Add credits. The minimum is ₦1,000 for 100 credits. We use your plan credits first. Extra credits expire 12 months after you buy them.",
-  ],
-  [
-    "Can I change plans during a billing cycle?",
-    "You can upgrade during an active cycle. Review the price and extra credits before you pay. To move to a lower plan, wait until the cycle ends.",
+    "When can I change plans?",
+    "You can upgrade while your plan is active. Review the price and extra credits before paying. To switch to a lower plan, wait until your current billing period ends.",
   ],
 ].map(([title, answer]) => ({ title, answer }));
 
 const planNumber = new Intl.NumberFormat("en-NG");
 
-function formatPrice(price: number) {
-  return `₦${planNumber.format(price)}`;
+function formatPrice(plan: Plan, currency: Currency) {
+  return plan.name === "Custom" ? plan.price : formatAmount(planAmount(plan, currency), currency);
 }
 
 const plans = [...pricingPlans, customPlan];
 type Plan = (typeof plans)[number];
 
-function liveTime(credits: number) {
-  const minutes = Math.floor(credits / creditsPerLiveMinute);
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return [hours && `${hours} ${hours === 1 ? "hour" : "hours"}`, rest && `${rest} min`]
-    .filter(Boolean).join(" ");
-}
-
 function allowance(plan: Plan) {
   if (plan.name === "Custom") return plan.credits;
-  if (plan.name === "Free") return "No monthly fee";
+  if (plan.name === "Free") return `${plan.credits} welcome credits`;
   return `${planNumber.format(plan.credits)} credits per month`;
 }
 
@@ -85,7 +75,7 @@ function PlanLink({ plan, compact = false }: { plan: Plan; compact?: boolean }) 
   </Link>;
 }
 
-function PlanCard({ plan }: { plan: Plan }) {
+function PlanCard({ plan, currency }: { plan: Plan; currency: Currency }) {
   return <article className="pricing-plan" data-plan={plan.name} aria-labelledby={`plan-${plan.name}`}>
     <div className="plan-heading">
       <h2 id={`plan-${plan.name}`} className="plan-tag">{plan.name}</h2>
@@ -93,50 +83,40 @@ function PlanCard({ plan }: { plan: Plan }) {
     </div>
     <p className="plan-audience">{plan.audience}</p>
     <div className="plan-figures">
-      <p className="pricing-price">{plan.name === "Custom" ? plan.price : formatPrice(plan.price)}</p>
+      <p className="pricing-price">{formatPrice(plan, currency)}</p>
       <p>{plan.name === "Custom" ? "Based on your needs" : plan.price ? "Per month" : "No payment required"}</p>
     </div>
     <div className="plan-allowance">
-      {plan.name === "Free" ? <strong><Link href="/#off-script">Try the voice demo</Link></strong>
-        : plan.name === "Custom" ? <strong>Flexible live time</strong>
-        : <strong>{liveTime(plan.credits - plan.pages)} live + {plan.pages} pages</strong>}
-      <p>{allowance(plan)}</p>
+      <strong>{allowance(plan)}</strong>
       <p>{plan.description}</p>
+      {plan.name === "Free" && <p><Link href="/#off-script">Try the voice demo</Link></p>}
     </div>
     <PlanLink plan={plan} />
   </article>;
 }
 
-export function PricingPage() {
+export function PricingPage({ currency = "NGN" }: { currency?: Currency }) {
   return <PublicPage page="pricing">
-    <PublicIntro page="pricing" title={<>The right plan for<br /><em>every presentation.</em></>}>
-      <p>Split your monthly credits between preparing slides and presenting live.</p>
-      <div className="pricing-rates">
-        <span><Files size={17} aria-hidden="true" />1 credit per page</span>
-        <span><AudioLines size={18} aria-hidden="true" />{creditsPerLiveMinute} credits per live minute</span>
-      </div>
+    <PublicIntro page="pricing" title={<>Present on your own<br /><em>or with a team.</em></>}>
+      <p>Start free with your own slides. Choose a monthly plan when you need more credits or want to invite other presenters.</p>
     </PublicIntro>
 
     <div className="landing-paper">
       <section className="landing-shell pricing-plans-section" aria-label="Presentation plans">
         <div className="pricing-plans">
-          {plans.map((plan) => <PlanCard key={plan.name} plan={plan} />)}
+          {plans.map((plan) => <PlanCard key={plan.name} plan={plan} currency={currency} />)}
         </div>
         <div className="plan-shared">
-          <h3>Presentation tools</h3>
+          <h3>Included in every plan</h3>
           <ul>{sharedFeatures.map((feature) => <li key={feature}>
             <Check size={16} aria-hidden="true" />{feature}
           </li>)}</ul>
         </div>
-        <p className="pricing-launch-note">
-          Examples can span several files. You only pay to prepare a deck once.
-          Unused plan credits expire at the end of each month of service. Trial credit rates can differ.
-        </p>
       </section>
     </div>
     <section className="landing-shell pricing-comparison" aria-labelledby="comparison-title">
-      <h2 id="comparison-title" tabIndex={-1}>The details,<br /><em>side by side</em>.</h2>
-      <p>If your slides are ready, you can spend all your credits on live time.</p>
+      <h2 id="comparison-title" tabIndex={-1}>Compare <em>plans.</em></h2>
+      <p>Use your credits to prepare new slides and present live. Reopen saved decks for free.</p>
       <span className="comparison-hint">Scroll sideways to see all five plans.</span>
       <div className="pricing-table-scroll" role="region" aria-label="Plan comparison" tabIndex={0}>
         <table>
@@ -147,7 +127,7 @@ export function PricingPage() {
               {plans.map((plan) => <th scope="col" key={plan.name} data-plan={plan.name}>
                 <span className="plan-tag">{plan.name}</span>
                 <span className="pricing-price">
-                  {plan.name === "Custom" ? plan.price : formatPrice(plan.price)}
+                  {formatPrice(plan, currency)}
                 </span>
                 <PlanLink plan={plan} compact />
               </th>)}
@@ -155,18 +135,11 @@ export function PricingPage() {
           </thead>
           <tbody>
             <tr>
-              <th scope="row">Monthly credits</th>
+              <th scope="row">Included credits</th>
               {pricingPlans.map((plan) => <td key={plan.name}>
-                {plan.credits === null ? "See your balance" : planNumber.format(plan.credits)}
+                {allowance(plan)}
               </td>)}
               <td>{customPlan.credits}</td>
-            </tr>
-            <tr>
-              <th scope="row">Live time with prepared slides</th>
-              {pricingPlans.map((plan) => <td key={plan.name}>
-                {plan.credits === null ? "Depends on balance" : liveTime(plan.credits)}
-              </td>)}
-              <td>By agreement</td>
             </tr>
             <tr>
               <th scope="row">Invited workspace members</th>
@@ -187,6 +160,6 @@ export function PricingPage() {
         </table>
       </div>
     </section>
-    <LandingFaq items={faqs} heading="Pricing" />
+    <LandingFaq items={faqs(currency)} heading="Pricing" />
   </PublicPage>;
 }

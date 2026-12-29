@@ -7,21 +7,21 @@ import { BrandMark } from "@/components/BrandMark";
 const steps = [
   {
     title: "Scan the QR code",
-    detail: "Tap Connect phone.",
+    detail: "Select “Use phone as microphone” on your laptop. Scan the code with your phone, then tap “Connect phone.”",
     laptop: "Scan to connect",
     phone: "Connect phone",
     Icon: ScanLine,
   },
   {
-    title: "Check the four digits",
-    detail: "Approve only if both screens match.",
+    title: "Compare the four digits",
+    detail: "Click “Approve phone” on your laptop only if both screens show the same code.",
     laptop: "Approve phone",
     phone: "Waiting for approval",
     Icon: ShieldCheck,
   },
   {
-    title: "Enable your microphone",
-    detail: "When connected directly, start, pause, resume or stop following from your phone.",
+    title: "Turn on your mic",
+    detail: "Tap “Enable microphone” and allow access. With a direct connection, you can start, pause, resume or stop following from your phone.",
     laptop: "Following",
     phone: "Phone mic on",
     Icon: Mic,
@@ -69,8 +69,8 @@ export function LandingBenefits() {
 
   return <section id="features" className="landing-shell landing-benefits" aria-labelledby="benefits-title">
     <div className="landing-feature-copy">
-      <h2 id="benefits-title">Present from anywhere <em>in the room.</em></h2>
-      <p>Use your phone as a microphone while you move around. There’s no app to install.</p>
+      <h2 id="benefits-title">Turn your phone <em>into a microphone.</em></h2>
+      <p>Klydie changes slides as you speak, even when you walk across the room. There’s no app to install.</p>
       <ol className="pair-steps" aria-label="Preview phone setup">
         {steps.map(({ title, detail }, index) => <li key={title}>
           <button type="button" aria-pressed={index === step} aria-controls="pairing-preview"
@@ -80,7 +80,7 @@ export function LandingBenefits() {
           <p id={`pair-step-${index}`}>{detail}</p>
         </li>)}
       </ol>
-      <p className="phone-preview-tip">Keep the phone page open and the screen unlocked.</p>
+      <p className="phone-preview-tip">Keep the Klydie tab open and your phone unlocked.</p>
     </div>
     <PhonePreview step={step} />
   </section>;

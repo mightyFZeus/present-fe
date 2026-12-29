@@ -20,6 +20,7 @@ export default defineConfig({
       observability: production ? { logs: { enabled: true } } : undefined,
       env: {
         ASSETS: bindings.assets(),
+        PRICING_SIGNING_KEY: bindings.secret(),
         NEXT_PUBLIC_API_BASE_URL: production
           ? bindings.text("https://api.klydie.com")
           : undefined,

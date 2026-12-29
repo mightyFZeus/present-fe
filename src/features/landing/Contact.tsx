@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-const email = "admin@klydie.com";
+export const contactEmail = "admin@klydie.com";
 const subjects = {
   sales: "Klydie custom plan inquiry",
   support: "Klydie support request",
@@ -14,7 +14,7 @@ type Props = {
 };
 
 export function Contact({ purpose, children, ...props }: Props) {
-  return <a {...props} href={`mailto:${email}?subject=${encodeURIComponent(subjects[purpose])}`}>
-    {children ?? email}
+  return <a {...props} href={`mailto:${contactEmail}?subject=${encodeURIComponent(subjects[purpose])}`}>
+    {children ?? contactEmail}
   </a>;
 }

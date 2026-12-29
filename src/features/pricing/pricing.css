@@ -7,16 +7,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.pricing-rates, .pricing-rates span { display: flex; align-items: center; }
-.pricing-rates {
-  gap: 8px 24px;
-  flex-wrap: wrap;
-  margin-top: 20px;
-  font-size: .94rem;
-  font-weight: 600;
-  color: var(--landing-accent);
-}
-.pricing-rates span { gap: 8px; }
 .pricing-plans-section { padding-block: clamp(40px, 4.5vw, 72px); }
 .pricing-plans {
   display: grid;
@@ -88,14 +78,6 @@
 }
 .plan-shared li { display: flex; align-items: center; gap: 8px; }
 .plan-shared svg { color: var(--landing-accent); }
-.pricing-page .pricing-launch-note {
-  margin: 24px auto 0;
-  max-width: 92ch;
-  text-align: center;
-  text-wrap: balance;
-  font-size: .875rem;
-  color: var(--landing-muted);
-}
 .pricing-comparison { padding-block: var(--landing-section-padding); text-align: center; }
 .pricing-comparison > p {
   margin: 20px auto 0;
@@ -147,7 +129,6 @@
   .pricing-table-scroll :is(th,td) { font-size: .84rem; padding: 16px 8px; }
 }
 @media (max-width: 520px) {
-  .pricing-rates { gap: 8px 16px; font-size: .875rem; }
   .pricing-plans-section { padding-top: 12px; }
   .pricing-plans { grid-template-columns: minmax(0,1fr); row-gap: 0; }
   .pricing-plans .pricing-plan { border-left: 0; padding: 28px 18px; }
@@ -157,7 +138,6 @@
   .plan-allowance p + p { margin-top: 8px; }
   .plan-shared { text-align: left; margin-top: 8px; }
   .plan-shared ul { display: grid; justify-content: start; }
-  .pricing-page .pricing-launch-note { text-align: left; text-wrap: pretty; }
 }
 
 .billing-page { display: flex; flex-direction: column; }

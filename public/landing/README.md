@@ -1,6 +1,7 @@
 # Landing artwork
 
-The hero shows the opening frame (`noonpot-poster.webp`) of the Noonpot pitch.
+The hero shows the delivery slide at 00:34 in the Noonpot pitch (`noonpot-poster.webp`).
+The preview quotes the corresponding line from the English captions at 00:24.
 The full 2304 × 1446 recording (`noonpot-demo.mp4`) plays on request. The
 on-screen transcript is part of the recording. Keep the full frame visible.
 The separate English captions (`noonpot-en.vtt`) are optional.

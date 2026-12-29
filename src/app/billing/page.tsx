@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { pricingRegion } from "@/features/pricing/pricingRegion";
 import { BillingPage } from "@/features/billing/BillingPage";
 
 export const metadata: Metadata = {
@@ -7,6 +8,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Billing() {
-  return <Suspense fallback={<p>Loading billing…</p>}><BillingPage /></Suspense>;
+export default async function Billing() {
+  const currency = await pricingRegion();
+  return <Suspense fallback={<p>Loading billing…</p>}>
+    <BillingPage currency={currency} />
+  </Suspense>;
 }

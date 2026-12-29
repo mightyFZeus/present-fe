@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Clock3, LockKeyhole, PenLine } from "lucide-react";
+import { BookOpen, Clock3, LockKeyhole, PenLine } from "lucide-react";
 
-type Page = "pricing" | "support" | "privacy" | "terms";
+type Page = "resources" | "pricing" | "support" | "privacy" | "terms";
 
 // The waveform frames the illustration without placing lines under the text.
 const levels = [4, 9, 5, 13, 21, 11, 28, 40, 19, 31, 52, 74, 38, 54, 35, 19, 46, 68, 42, 28, 51, 59, 39, 24];
@@ -9,7 +9,7 @@ const wave = [...levels, ...levels.slice().reverse()]
   .map((height, i) => `M${i * 12 + 8} ${120 - height}v${height * 2}`).join("");
 
 function SlideArtwork({ page }: { page: Exclude<Page, "support"> }) {
-  const Badge = page === "pricing" ? Clock3 : page === "privacy" ? LockKeyhole : PenLine;
+  const Badge = { resources: BookOpen, pricing: Clock3, privacy: LockKeyhole, terms: PenLine }[page];
   return <>
     <g transform="rotate(-7 278 120)">
       <rect x="177" y="54" width="195" height="136" rx="15" fill="currentColor" />

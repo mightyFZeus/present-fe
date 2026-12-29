@@ -17,13 +17,15 @@ export default function SupportPage() {
     <section className="landing-shell support-contact" aria-label="Contact Klydie">
       <div>
         <h2>Still need <em>help?</em></h2>
-        <p>Tell us what happened, which device and browser you used, and any error message.
+        <p>Tell us what happened. Include any error message, the device you used and your browser.
           Leave out passwords, pairing codes, private slides and bank details.</p>
-        <Contact purpose="support" className="landing-primary-link" />
+        <Contact purpose="support" className="landing-primary-link">
+          Email support <ArrowUpRight size={18} aria-hidden="true" />
+        </Contact>
       </div>
       <div>
         <h2>Need a <em>custom plan?</em></h2>
-        <p>Tell us how many presenters you have and how often they go live.</p>
+        <p>Tell us how many people present on your team and how often.</p>
         <div>
           <Contact purpose="sales" className="landing-primary-link">
             Contact sales <ArrowUpRight size={18} aria-hidden="true" />

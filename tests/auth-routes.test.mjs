@@ -239,5 +239,5 @@ test("billing keeps the requested plan behind the same name form", (t) => {
   }));
   const html = renderToStaticMarkup(React.createElement(Provider, { store }, React.createElement(BillingPage)));
   assert.match(html, /Save and continue/);
-  assert.doesNotMatch(html, /Continue to Paystack|Sign in to continue/);
+  assert.doesNotMatch(html, /Continue to payment|Sign in to continue/);
 });

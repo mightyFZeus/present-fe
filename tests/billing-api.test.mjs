@@ -31,8 +31,16 @@ const subscription = {
   pendingReference: null,
 };
 
-function fixture(t, responseForPath, inspectRequest = () => {}) {
+const proof = { currency: "NGN", pricingProof: "test-proof" };
+
+function fixture(t, responseForPath, inspectRequest = () => {}, region = proof) {
   const client = axios.create({ adapter: async (config) => {
+    if (config.url === "/api/pricing-proof") {
+      assert.equal(config.baseURL, "/");
+      assert.equal(config.headers.has("Authorization"), false);
+      assert.equal(config.headers.get("x-klydie-buyer"), owner);
+      return { config, status: 200, data: region, headers: {}, statusText: "OK" };
+    }
     assert.equal(config.headers.get("Authorization"), "Bearer billing-test-token");
     inspectRequest(config);
     return {
@@ -56,7 +64,7 @@ function fixture(t, responseForPath, inspectRequest = () => {}) {
 }
 
 test("billing endpoints accept responses that use the shared API envelope", async (t) => {
-  const checkout = { reference, authorizationUrl: "https://checkout.paystack.com/test-checkout" };
+  const checkout = { currency: "NGN", amountMinor: 700000, reference, authorizationUrl: "https://checkout.paystack.com/test-checkout" };
   const payment = { reference, status: "pending" };
   const store = fixture(t, {
     "/v1/billing/subscription": subscription,
@@ -72,15 +80,28 @@ test("billing endpoints accept responses that use the shared API envelope", asyn
   assert.deepEqual(await receipt.unwrap(), payment);
 });
 
+test("checkout errors explain the next step without naming a provider", () => {
+  const { checkoutErrorMessage } = billingHooks;
+  const pending = checkoutErrorMessage({ message: "Paystack received your payment. Waiting for confirmation." });
+  assert.match(pending, /wait for confirmation and don’t pay again/);
+  const upgrade = checkoutErrorMessage({ message: "use the same Paystack payment mode as the original plan payment" });
+  assert.match(upgrade, /Contact support before upgrading/);
+  assert.doesNotMatch(pending + upgrade, /Paystack/i);
+  assert.equal(checkoutErrorMessage({ message: "A checkout is pending." }), "A checkout is pending.");
+  assert.equal(checkoutErrorMessage(), "Checkout is unavailable.");
+});
+
 test("a top-up checkout shows the price and starts its own Paystack payment", async (t) => {
   const checkout = {
+    currency: "NGN",
+    amountMinor: 100000,
     reference: "prezntly-topup-22222222-2222-4222-8222-222222222222",
     authorizationUrl: "https://checkout.paystack.com/test-top-up",
   };
   const store = fixture(t, { "/v1/billing/top-up": checkout }, (config) => {
     assert.equal(config.url, "/v1/billing/top-up");
     assert.equal(config.method, "post");
-    assert.deepEqual(JSON.parse(config.data), { amountNaira: 1_000 });
+    assert.deepEqual(JSON.parse(config.data), { ...proof, amountNaira: 1_000 });
   });
   assert.deepEqual(
     await store.dispatch(billingApi.endpoints.startCreditTopUp.initiate(1_000)).unwrap(),
@@ -98,7 +119,9 @@ test("a top-up checkout shows the price and starts its own Paystack payment", as
     React.createElement(BillingPage),
   ));
   assert.match(html, />Add credits<\/h1>/);
-  assert.match(html, /₦10 per credit. Minimum top-up ₦1,000. Credits expire after 12 months./);
+  assert.match(html, /Enter at least ₦1,000. Extra credits expire after 12 months./);
+  assert.match(html, /Continue to payment/);
+  assert.doesNotMatch(html, /Paystack|per credit/);
   assert.match(html, />100 credits<\/p>/);
 });
 
@@ -136,7 +159,8 @@ test("the Paystack return redirects to Workspace only once the API reports payme
   }
 
   const pendingPage = renderPayment();
-  assert.match(pendingPage, /Waiting for Paystack to confirm/);
+  assert.match(pendingPage, /Waiting for payment confirmation/);
+  assert.doesNotMatch(pendingPage, /Paystack/);
   assert.match(pendingPage, /Current plan <strong>Starter<\/strong>/);
   assert.deepEqual(destinations, []);
 
@@ -147,7 +171,7 @@ test("the Paystack return redirects to Workspace only once the API reports payme
 
   responses[url] = { reference, status: "review_required" };
   await receipt.refetch().unwrap();
-  assert.match(renderPayment(), /cannot be applied to the original billing cycle/);
+  assert.match(renderPayment(), /couldn’t apply it to the original billing period/);
   assert.match(renderPayment(), new RegExp(reference));
   assert.deepEqual(destinations, []);
 
@@ -174,7 +198,7 @@ test("the current plan uses the active subscription and supports Custom", async 
 
 test("checkout still rejects a URL from a different host", async (t) => {
   const store = fixture(t, {
-    "/v1/billing/checkout": { reference, authorizationUrl: "https://example.com/checkout" },
+    "/v1/billing/checkout": { currency: "NGN", amountMinor: 700000, reference, authorizationUrl: "https://example.com/checkout" },
   });
   const request = store.dispatch(billingApi.endpoints.startCheckout.initiate("starter"));
   await assert.rejects(request.unwrap(), { status: "INVALID_RESPONSE" });
@@ -207,11 +231,13 @@ test("an active plan shows the saved upgrade quote before continuing to Paystack
   };
   const checkout = {
     reference,
+    currency: "NGN",
+    amountMinor: upgrade.amountKobo,
     authorizationUrl: "https://checkout.paystack.com/test-upgrade",
     upgrade,
   };
   const store = fixture(t, { "/v1/billing/checkout": checkout }, (config) => {
-    assert.deepEqual(JSON.parse(config.data), { plan: "pro" });
+    assert.deepEqual(JSON.parse(config.data), { ...proof, plan: "pro" });
   });
   assert.deepEqual(await store.dispatch(billingApi.endpoints.startCheckout.initiate("pro")).unwrap(),
     checkout);
@@ -282,6 +308,8 @@ test("an active plan shows the saved upgrade quote before continuing to Paystack
   const html = renderToStaticMarkup(review);
   assert.match(html, /Pay ₦7,865\.16 today/);
   assert.match(html, /1,376\.4 extra credits/);
+  assert.match(html, /Continue to payment/);
+  assert.doesNotMatch(html, /Paystack/);
   review.props.onContinue();
   assert.deepEqual(destinations, [checkout.authorizationUrl]);
 });
@@ -291,7 +319,7 @@ test("workspace billing checkout and Paystack return keep the workspace in scope
   const workspaceId = "33333333-3333-4333-8333-333333333333";
   const path = "/v1/workspaces/" + workspaceId + "/billing";
   const receipt = { reference, status: "paid", workspaceId };
-  const checkout = { reference, authorizationUrl: "https://checkout.paystack.com/test-workspace" };
+  const checkout = { currency: "NGN", amountMinor: 100000, reference, authorizationUrl: "https://checkout.paystack.com/test-workspace" };
   const store = fixture(t, {
     [path + "/subscription"]: { ...subscription, status: "active", plan: "pro" },
     [path + "/top-up"]: checkout,
@@ -321,4 +349,39 @@ test("workspace billing checkout and Paystack return keep the workspace in scope
   assert.ok(html.includes('href="/billing?workspace=' + workspaceId + '"'));
   for (const effect of effects) effect();
   assert.deepEqual(destinations, ["/workspace?workspace=" + workspaceId]);
+});
+
+test("USD checkouts use signed prices and reject a changed market or a mismatched charge", async (t) => {
+  const region = { currency: "USD", pricingProof: "test-usd-proof" };
+  const usd = { currency: "USD", amountMinor: 700, reference, authorizationUrl: "https://checkout.paystack.com/test" };
+  const topUp = { ...usd, amountMinor: 300, reference: reference.replace("prezntly-", "prezntly-topup-") };
+  const bodies = [];
+  const store = fixture(t, {
+    "/v1/billing/checkout": usd,
+    "/v1/billing/top-up": topUp,
+  }, config => bodies.push(JSON.parse(config.data)), region);
+  const { startCheckout, startCreditTopUp } = billingApi.endpoints;
+  const start = plan => store.dispatch(startCheckout.initiate({ plan, currency: "USD" })).unwrap();
+  assert.deepEqual(await start("starter"), usd);
+  assert.deepEqual(await store.dispatch(startCreditTopUp.initiate({ amountUsd: 3 })).unwrap(), topUp);
+  assert.deepEqual(bodies, [{ ...region, plan: "starter" }, { ...region, amountUsd: 3 }]);
+  await assert.rejects(store.dispatch(startCheckout.initiate("starter")).unwrap());
+  assert.equal(bodies.length, 2);
+  await assert.rejects(start("business"));
+  await assert.rejects(store.dispatch(startCreditTopUp.initiate({ amountUsd: 4 })).unwrap());
+});
+
+test("USD top-ups and upgrades show the actual card amount", (t) => {
+  const store = fixture(t, {});
+  setNavigationContext({ pathname: "/billing", searchParams: new URLSearchParams({ topUp: "1" }), params: {} });
+  t.after(() => setNavigationContext(null));
+  const html = renderToStaticMarkup(React.createElement(Provider, { store },
+    React.createElement(BillingPage, { currency: "USD" })));
+  assert.match(html, /Enter at least \$3/);
+  assert.match(html, />300 credits</);
+  assert.doesNotMatch(html, /₦/);
+  const upgrade = renderToStaticMarkup(React.createElement(UpgradeReview, {
+    quote: { fromPlan: "starter", plan: "pro", amountUsdCents: 250, addedCredits: 700, periodEnd: date },
+  }));
+  assert.match(upgrade, /Pay \$2\.50 today/);
 });

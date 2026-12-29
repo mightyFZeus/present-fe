@@ -10,6 +10,7 @@ const { AutomaticFollowingSection } = load("../src/features/landing/AutomaticFol
 const { listenToDemo } = load("../src/features/landing/demoSpeech.ts");
 const { LandingHero } = load("../src/features/landing/LandingHero.tsx");
 const { LandingBenefits } = load("../src/features/landing/LandingBenefits.tsx");
+const { LandingFaq } = load("../src/features/landing/LandingFaq.tsx");
 const { bindHeroFocus } = load("../src/features/landing/heroFocus.ts");
 const { PresenterControlsSection } = load("../src/features/landing/PresenterControlsSection.tsx");
 const { HowItWorks, PrivacySection, UseCasesSection } = load("../src/features/landing/LandingSections.tsx");
@@ -30,7 +31,10 @@ test("Klydie uses the new public domain and logo for search and sharing", () => 
   assert.equal(robots().sitemap, "https://klydie.com/sitemap.xml");
   assert.deepEqual(sitemap().map(({ url }) => url), [
     "https://klydie.com/", "https://klydie.com/pricing", "https://klydie.com/support",
-    "https://klydie.com/privacy", "https://klydie.com/terms",
+    "https://klydie.com/privacy", "https://klydie.com/terms", "https://klydie.com/resources",
+    ...["founders", "educators", "speakers", "trainers"].map((name) => "https://klydie.com/for/" + name),
+    ...["voice-control-powerpoint", "present-without-a-clicker", "phone-as-microphone",
+      "automatic-slide-changes", "hands-free-pdf"].map((name) => "https://klydie.com/resources/" + name),
   ]);
 });
 
@@ -88,6 +92,56 @@ test("the homepage pins the glass navigation and supports reduced transparency",
   }
 });
 
+test("mobile navigation starts collapsed and keeps the account link outside the menu", () => {
+  const { LandingHeader } = load("../src/features/landing/LandingHeader.tsx");
+  for (const workspace of [undefined, "/workspace"]) {
+    const html = renderToStaticMarkup(React.createElement(LandingHeader, { workspace }));
+    const controls = html.match(/aria-label="Open menu" aria-expanded="false" aria-controls="([^"]+)"/);
+    assert.ok(controls);
+    const panel = html.indexOf('<div class="landing-links" id="' + controls[1] + '">');
+    const account = html.indexOf('class="landing-sign-in"');
+    assert.ok(panel > 0 && account > panel);
+    for (const href of ["/#how-it-works", "/#features", "/pricing", "/resources", "/support"]) {
+      assert.ok(html.slice(panel, account).includes('href="' + href + '"'), href);
+    }
+    assert.ok(html.includes('href="' + (workspace ?? "/login") + '"'));
+    assert.match(html, /<\/div><\/div><a [^>]*class="landing-sign-in"/);
+  }
+  const css = readFileSync(new URL("../src/features/landing/landing.css", import.meta.url), "utf8");
+  const mobile = cssBlock(css, "@media (max-width: 760px)").content;
+  assert.match(cssBlock(css, ".landing-menu-toggle {").content, /display: none/);
+  assert.match(cssBlock(mobile, ".landing-menu-toggle {").content, /display: grid/);
+  assert.match(cssBlock(mobile, "[aria-expanded=false] + .landing-links").content, /display: none/);
+  assert.match(cssBlock(mobile, ".resource-menu-panel {").content, /position: static/);
+});
+
+test("menu controls close on a link or Escape and restore keyboard focus", (t) => {
+  const { NavigationMenu } = load("../src/features/landing/NavigationMenu.tsx");
+  let open = false;
+  let focused = false;
+  t.mock.method(React, "useState", () => [open, value => {
+    open = typeof value === "function" ? value(open) : value;
+  }]);
+  t.mock.method(React, "useEffect", () => {});
+  t.mock.method(React, "useId", () => "nav");
+  t.mock.method(React, "useRef", () => ({ current: { focus: () => { focused = true; } } }));
+  const menu = () => NavigationMenu({ children: "Links" }).props;
+  const toggle = () => menu().children[0].props;
+  toggle().onClick();
+  assert.equal(toggle()["aria-expanded"], true);
+  assert.equal(toggle()["aria-label"], "Close menu");
+  menu().onClick({ target: { closest: () => null } });
+  assert.equal(toggle()["aria-expanded"], true);
+  menu().onClick({ target: { closest: selector => selector === "a" } });
+  assert.equal(toggle()["aria-expanded"], false);
+  toggle().onClick();
+  let stopped = false;
+  menu().onKeyDown({ key: "Escape", stopPropagation() { stopped = true; } });
+  assert.equal(stopped, true);
+  assert.equal(focused, true);
+  assert.equal(toggle()["aria-expanded"], false);
+});
+
 test("the hero keeps the recording and leaves the guest mic in the interactive demo", () => {
   const html = renderToStaticMarkup(React.createElement(LandingHero));
   assert.equal(html.match(/id="slide-demo"/g)?.length, 1);
@@ -100,7 +154,7 @@ test("the hero keeps the recording and leaves the guest mic in the interactive d
   assert.doesNotMatch(html, /autoPlay|muted|default=""|Fundamentals of Lighting/i);
   assert.match(html, /width="2304" height="1446"/);
   assert.match(html, /on-screen transcript/);
-  assert.match(html, /hero-preview-caption.*Staff pay the kitchen directly for their food/);
+  assert.match(html, /hero-preview-caption.*One rider drops off all thirty lunches at reception/);
   const cover = html.match(/<button class="hero-video-play".*?<\/button>/)?.[0];
   assert.ok(cover);
   assert.match(cover, /aria-label="Play the Noonpot demo"/);
@@ -435,7 +489,8 @@ test("guest demo releases audio on exit, silence, expiry, mute, denial and late 
     assert.equal(updates.at(-1).status, "off");
     assert.equal(observers.size + timers.size, 0);
   }
-  assert.match(updates.at(-1).message, /five-minute/);
+  assert.match(updates.at(-1).message, /voice demo has ended.*slide buttons/);
+  assert.doesNotMatch(updates.at(-1).message, /(?:five|5)[ -]minute/i);
   const stop = start();
   stop();
   await tick();
@@ -463,13 +518,23 @@ test("each lighting topic uses its own drawing in the preview and filmstrip", ()
   assert.equal(new Set(thumbnails).size, stageTopics.length);
 });
 
+test("the microphone FAQ distinguishes the demo from saved presentation transcripts", () => {
+  const html = renderToStaticMarkup(React.createElement(LandingFaq));
+  assert.match(html, /Try with mic.*allow access.*Stop mic or scroll away/);
+  assert.match(html, /don’t save demo audio or transcripts.*saves a transcript while following/);
+  assert.match(html, /Hold pauses listening.*Stop ends the session/);
+  assert.doesNotMatch(html, /ElevenLabs|(?:five|5)[ -]minute/i);
+});
+
 test("the phone preview explains pairing without opening a device or using the room photograph", () => {
   const html = renderToStaticMarkup(React.createElement(LandingBenefits));
   assert.match(html, /role="img"[^>]*aria-label="[^"]*phone screen/);
-  assert.match(html, /Scan the QR code.*Tap Connect phone/);
-  assert.match(html, /Check the four digits.*Approve only if both screens match/);
-  assert.match(html, /Enable your microphone.*connected directly.*start, pause, resume or stop following from your phone/);
-  assert.match(html, /screen unlocked/);
+  assert.match(html, /Turn your phone <em>into a microphone\.<\/em>/);
+  assert.match(html, /Klydie changes slides as you speak.*no app to install/);
+  assert.match(html, /Scan the QR code.*Use phone as microphone.*tap “Connect phone/);
+  assert.match(html, /Compare the four digits.*Approve phone.*only if both screens show the same code/);
+  assert.match(html, /Enable microphone.*direct connection.*start, pause, resume or stop following from your phone/);
+  assert.match(html, /Keep the Klydie tab open and your phone unlocked/);
   assert.doesNotMatch(html, /presentation-room|<audio|<video/);
   assert.equal(html.match(/aria-controls="pairing-preview"/g)?.length, 3);
   assert.match(html, /Scan to connect/);

@@ -1,24 +1,37 @@
 # Pricing page
 
-The public `/pricing` route lists five offers. Prices use Nigerian naira.
+The public `/pricing` route shows five offers. Cloudflare supplies the
+country for each request. NG selects naira. All other countries and unknown
+locations use US dollars. The same rule applies on `/billing`.
 
-| Plan | Monthly price | Monthly credits | Example use |
-| --- | ---: | ---: | --- |
-| Free | ₦0 | See account balance | Try the public voice demo |
-| Starter | ₦7,000 | 1,000 | 100 pages + 3 live hours |
-| Pro | ₦15,000 | 2,400 | 300 pages + 7 live hours |
-| Business | ₦30,000 | 5,200 | 700 pages + 15 live hours |
-| Custom | By quote | Agreed allowance | Pricing depends on usage and the number of presenters who need to go live together. |
+| Plan | Nigeria | Other countries | Included credits |
+| --- | ---: | ---: | ---: |
+| Free | ₦0 | $0 | 75 once |
+| Starter | ₦7,000 | $7 | 1,000 |
+| Pro | ₦15,000 | $12 | 2,400 |
+| Business | ₦30,000 | $25 | 5,200 |
+| Custom | By quote | By quote | Agreed allowance |
 
-Paid examples use 1 credit per prepared page and 5 per live minute.
-They can cover several uploads. Each file has a limit of 30 MB and 50 pages.
-The comparison also shows live time when all decks are ready. The questions explain
-how to split credits between preparation and live time. Reopening a saved deck
-uses no preparation credits.
+Compare plans by price, credit allowance and workspace size. Keep usage rates
+and page-to-minute calculations out of customer-facing copy. Each file has a
+limit of 30 MB and 50 pages. People can reopen a saved deck for free. Live
+following uses credits during rehearsals and presentations.
 
-The current trial uses separate credit rates. Sign in to pay for a plan by bank
-transfer through Paystack. Pay again for each billing cycle. Unused subscription
-credits expire at the end of the cycle.
+The welcome offer applies to the first Google signup. Existing accounts and
+workspace invitations do not get another grant. Each monthly renewal requires
+a new bank transfer in Nigeria or a new card payment elsewhere. Monthly credits
+expire at the end of the billing period. In Nigeria, ₦1,000 buys 100 credits.
+USD top-ups start at $3 for 300 credits. Each whole dollar buys 100 credits.
+
+The Worker and the API need the same private `PRICING_SIGNING_KEY`. Use at
+least 32 random bytes encoded as text. Keep the value out of `NEXT_PUBLIC_*`.
+For local tests use a temporary key on both sides. The Worker reads
+`request.cf.country` for the page and for `POST /api/pricing-proof`. The
+browser sends the signed-in buyer's UUID, then forwards the signed currency
+to the billing API. If the currency changes, reload the billing page before
+paying. The API calculates the charge and verifies each payment. Release
+the website and API together after the database migration.
+
 The free action opens `/login`. Custom opens an email to sales. The pricing page
 uses the existing brand fonts, colors, header, and footer.
 

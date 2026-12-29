@@ -89,7 +89,7 @@ export function LandingHero() {
               <span><Play size={19} fill="currentColor" aria-hidden="true" /></span>
             </button>}
             {status === "ready" && <span className="hero-preview-caption" aria-hidden="true">
-              <AudioLines aria-hidden="true" />Staff pay the kitchen directly for their food.
+              <AudioLines aria-hidden="true" />One rider drops off all thirty lunches at reception.
             </span>}
             {status === "failed" && <p role="alert">
               The demo couldn’t load. <a href="/landing/noonpot-demo.mp4">Open the video directly</a>.

@@ -19,6 +19,7 @@ import { useAppSelector, useAppStore } from "@/store/hooks";
 import {
   billingApi,
   billingPlanNames as plans,
+  checkoutErrorMessage,
   currentPlanName,
   isBillingReference,
   isHigherPaidPlan,
@@ -29,7 +30,7 @@ import {
   useGetBillingSubscriptionQuery,
   useStartCheckoutMutation,
 } from "./billingApi";
-import { pricingPlans } from "@/features/pricing/plans";
+import { formatAmount, planAmount, pricingPlans, type Currency } from "@/features/pricing/plans";
 import { CreditTopUpCheckout } from "./CreditTopUpCheckout";
 import "@/features/auth/auth.css";
 import "@/features/landing/landing.css";
@@ -64,12 +65,12 @@ function PaymentStatus({ reference, finished }: { reference: string; finished: b
       </button>
     </div> : status === "paid" ? <p role="status">Payment confirmed. Opening your workspace…</p>
       : status === "review_required" ? <p role="status">
-        Paystack confirmed this payment, but it cannot be applied to the original billing cycle.
+        We received your payment but couldn’t apply it to the original billing period.
         Contact support with reference <strong>{reference}</strong>.
       </p> : status === "superseded" ? <p role="status">This checkout is closed. Start a new checkout.</p>
       : <>
         {plan && <p>Current plan <strong>{plan}</strong></p>}
-        <p role="status">Waiting for Paystack to confirm your payment.</p>
+        <p role="status">Waiting for payment confirmation.</p>
       </>}
     {payment.currentData && !payment.isError && <p>
       <Link href={workspaceBillingHref(scope)}>View billing</Link>
@@ -83,19 +84,20 @@ export function UpgradeReview({ quote, onContinue }: {
 }) {
   return <section aria-labelledby="upgrade-review-title">
     <h2 id="upgrade-review-title">Review your upgrade to {plans[quote.plan]}</h2>
-    <p>Pay ₦{numbers.format(quote.amountKobo / 100)} today.</p>
+    <p>Pay {quote.amountUsdCents !== undefined
+      ? formatAmount(quote.amountUsdCents / 100, "USD")
+      : formatAmount(quote.amountKobo / 100, "NGN")} today.</p>
     <p>
-      Keep your remaining credits and get {numbers.format(quote.addedCredits)} extra credits
-      when Paystack confirms payment.
+      You’ll keep your remaining credits. Once we confirm payment, we’ll add {numbers.format(quote.addedCredits)} extra credits.
     </p>
     <p>Your billing cycle still ends {dates.format(new Date(quote.periodEnd))}.</p>
     <button type="button" className="pricing-plan-action" onClick={onContinue}>
-      Continue to Paystack
+      Continue to payment
     </button>
   </section>;
 }
 
-export function BillingPage({ returning = false }: { returning?: boolean }) {
+export function BillingPage({ returning = false, currency = "NGN" }: { returning?: boolean; currency?: Currency }) {
   const store = useAppStore();
   const auth = useAppSelector((state) => state.auth);
   const search = useSearchParams();
@@ -152,7 +154,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
     const generation = auth.generation;
     setReview(undefined);
     setCheckoutMessage("");
-    const payment = await startCheckout(scope ? { plan, workspaceId: scope } : plan);
+    const payment = await startCheckout({ plan, workspaceId: scope, currency });
     if (!payment.data || store.getState().auth.generation !== generation) return;
     const quote = payment.data.upgrade;
     if (quote) {
@@ -192,7 +194,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
     <main className="landing-shell billing-main" aria-labelledby="billing-title">
       <div className="billing-intro">
         <h1 id="billing-title">{title}</h1>
-        <p>{returning ? "Check the status of your Paystack payment." :
+        <p>{returning ? "Check whether your payment went through." :
           topUp ? "Add to your balance and keep your current plan." :
           "Review your plan, credit balance and next payment."}</p>
       </div>
@@ -211,7 +213,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
           <PaymentStatus reference={reference} finished={finished} />}
         {status === "authenticated" && returning && !isBillingReference(reference) &&
           <p role="alert">The payment reference is missing or invalid.</p>}
-        {owner && topUp && (!scope || (current && !subscription.isError)) && <CreditTopUpCheckout workspaceId={scope} />}
+        {owner && topUp && (!scope || (current && !subscription.isError)) && <CreditTopUpCheckout key={currency} workspaceId={scope} currency={currency} />}
         {owner && !returning && subscription.isError &&
           <p role="alert">{scope ? "You need workspace billing access to continue." : "We could not load your subscription."}</p>}
         {owner && (!topUp || scope) && !returning && !current && subscription.isFetching && <p role="status">Loading your plan…</p>}
@@ -230,12 +232,12 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
             View pending payment
           </Link></p>}
           {monthly && current.status !== "active" && <p className="billing-amount">
-            {monthly.name} · ₦{numbers.format(monthly.price)} per month
+            {monthly.name} · {formatAmount(planAmount(monthly, currency), currency)} per month
           </p>}
           {plan && current.status !== "active" &&
             <button className="pricing-plan-action" type="button" onClick={() => void openCheckout()}
               disabled={checkout.isLoading}>
-              {checkout.isLoading ? "Opening Paystack…" : `Pay for ${plans[plan]}`}
+              {checkout.isLoading ? "Opening checkout…" : `Pay for ${plans[plan]}`}
             </button>}
           {!upgrade && upgradeOptions.length > 0 && <p className="billing-upgrades">
             {upgradeOptions.map((target) => <Link className="pricing-plan-action"
@@ -250,7 +252,7 @@ export function BillingPage({ returning = false }: { returning?: boolean }) {
           {currentReview && <UpgradeReview quote={currentReview.quote} onContinue={confirmUpgrade} />}
           {checkoutMessage && <p role="alert">{checkoutMessage}</p>}
           {checkout.isError && <p role="alert">
-            {checkout.error && "message" in checkout.error ? checkout.error.message : "Checkout is unavailable."}
+            {checkoutErrorMessage(checkout.error)}
           </p>}
         </div>}
         {!returning && <p><Link href={topUp ? workspaceBillingHref(scope) : scope ? workspaceHref(scope) : "/pricing"}>
