@@ -1,4 +1,7 @@
 import "./landing.css";
+import Image from "next/image";
+import { ArrowUpRight } from "lucide-react";
+import { siteMarkPath } from "@/lib/siteMetadata";
 import { LandingMotion } from "./LandingMotion";
 import { landingSans } from "./landingFont";
 import { LandingHeader } from "./LandingHeader";
@@ -29,6 +32,21 @@ export function LandingPage() {
       <UseCasesSection />
       <PrivacySection />
       <LandingFaq />
+      <aside className="product-hunt-card" aria-label="Klydie on Product Hunt">
+        <Image unoptimized src={siteMarkPath} alt="" width={64} height={64} />
+        <div>
+          <strong>Klydie</strong>
+          <p>Speak naturally. Your slides follow.</p>
+        </div>
+        <a
+          className="landing-primary-link"
+          href="https://www.producthunt.com/products/klydie?embed=true&utm_source=embed&utm_medium=post_embed"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Check it out on Product Hunt <ArrowUpRight size={18} aria-hidden="true" />
+        </a>
+      </aside>
     </main>
     <LandingFooter />
   </div>;

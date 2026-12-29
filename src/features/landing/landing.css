@@ -185,6 +185,11 @@ body:has(.landing-navbar) { background-color: var(--studio-dark); }
   max-width: 454px;
   gap: 10px 16px;
 }
+.landing-product-hunt {
+  grid-column: 1 / -1;
+  display: flex;
+  margin-top: 14px;
+}
 
 .hero-stage-slot { grid-area: 1 / 2 / 2 / 3; min-width: 0; }
 .hero-video {
@@ -844,6 +849,35 @@ body:has(.landing-navbar) { background-color: var(--studio-dark); }
 .landing-faq-list summary:hover, .landing-faq-list summary svg { color: var(--landing-accent); }
 .landing-faq-list details[open] svg { transform: rotate(45deg); }
 .landing-faq-list p { padding: 0 24px 24px 0; color: var(--landing-muted); }
+
+.product-hunt-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px 16px;
+  width: min(90%, 420px);
+  margin-inline: auto;
+  padding: clamp(16px, 5vw, 24px);
+  border: 1px solid var(--landing-line);
+  border-radius: 20px;
+  background: var(--landing-surface);
+}
+.product-hunt-card strong { font: 400 2rem/1.1 var(--font-display); }
+.product-hunt-card p {
+  margin-top: 4px;
+  color: var(--landing-muted);
+  font-size: .9375rem;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.product-hunt-card .landing-primary-link {
+  grid-column: 1 / -1;
+  width: 100%;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: clamp(.8125rem, 4vw, .96rem);
+}
+
 .landing-footer { background: var(--landing-canvas); }
 :is(#main-content, .public-page > main) + .landing-footer {
   background: linear-gradient(to bottom, transparent, var(--landing-canvas) var(--landing-section-padding));
@@ -1058,6 +1092,7 @@ body:has(.landing-navbar) { background-color: var(--studio-dark); }
 }
 @media (max-width: 380px) {
   .landing-hero-actions { grid-template-columns: 1fr; }
+  .landing-product-hunt { justify-content: center; }
   .landing-hero-actions > :is(a, button) { justify-content: center; font-size: .92rem; }
 }
 @keyframes landing-hero-enter { from { opacity: .6; transform: translateY(8px); } }

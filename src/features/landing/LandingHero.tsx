@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, AudioLines, Play } from "lucide-react";
@@ -49,7 +50,7 @@ export function LandingHero() {
         <div className="landing-hero-copy">
           <h1 id="hero-title">Speak <em>naturally.</em><br />Your slides <em>follow.</em></h1>
           <p className="landing-hero-description">
-            Klydie is a voice-controlled presentation app. Explain an idea in your own words and Klydie shows the slide that matches.
+            Keep your eyes on the audience. Klydie brings up the slide that matches what you say, even when you go off script.
           </p>
           <div className="landing-hero-actions">
             <Link href="/login" className="landing-primary-link">
@@ -58,6 +59,21 @@ export function LandingHero() {
             <button type="button" className="landing-secondary-link" onClick={showDemo} aria-controls="slide-demo">
               Watch the demo <Play size={16} fill="currentColor" aria-hidden="true" />
             </button>
+            <div className="landing-product-hunt">
+              <a
+                href="https://www.producthunt.com/products/klydie?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-klydie"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Image
+                  unoptimized
+                  src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1389798&theme=dark&t=1798559461104"
+                  alt="Klydie - Speak naturally. Your slides follow. | Product Hunt"
+                  width={250}
+                  height={54}
+                />
+              </a>
+            </div>
           </div>
         </div>
         <div className="hero-stage-slot" ref={slot}>
