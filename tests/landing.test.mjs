@@ -169,6 +169,15 @@ test("the hero keeps the recording and leaves the guest mic in the interactive d
   assert.match(demo, /Try with mic/);
 });
 
+test("the hero links the dark Product Hunt badge to Klydie after the demo button", () => {
+  const html = renderToStaticMarkup(React.createElement(LandingHero));
+  const badge = html.match(/<a href="https:\/\/www\.producthunt\.com\/products\/klydie\?[^"]*"[^>]*>.*?<\/a>/)?.[0];
+  assert.ok(badge && html.indexOf(badge) > html.indexOf("Watch the demo"));
+  assert.match(badge, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(badge, /featured\.svg\?post_id=1389798&amp;theme=dark/);
+  assert.match(badge, /alt="Klydie - Speak naturally\. Your slides follow\. \| Product Hunt"/);
+});
+
 test("both hero play buttons start the same player and hand it keyboard focus", (t) => {
   t.mock.method(React, "useEffect", () => {});
   t.mock.method(React, "useRef", () => ({ current: null }));

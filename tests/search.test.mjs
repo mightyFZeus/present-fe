@@ -21,7 +21,8 @@ test("the initial HTML explains the same application described to search engines
   assert.equal(nodes.WebApplication.offers.url, "https://klydie.com/pricing");
   assert.equal(nodes.WebApplication.offers.price, 0);
   const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
-  assert.match(main, /Klydie is a voice-controlled presentation app/);
+  assert.match(nodes.WebApplication.description, /Klydie is a voice-controlled presentation app/);
+  assert.match(main, /Klydie brings up the slide that matches what you say/);
   assert.match(main, /Can I try Klydie for free/);
   assert.match(main, /Can I use my phone as a microphone/);
   assert.match(main, /Scan the QR code/);
@@ -35,6 +36,19 @@ test("the initial HTML explains the same application described to search engines
   ]);
   assert.equal(html.match(/href="\/login"[^>]*>Start presenting free/g)?.length, 2);
   assert.match(html, /Your next presentation<br\s*\/>is <em>hands-free\.<\/em>/);
+});
+
+test("the homepage keeps the hero badge and adds a Product Hunt card before the footer", () => {
+  const html = renderToStaticMarkup(React.createElement(home.default));
+  const card = html.match(/<aside class="product-hunt-card".*?<\/aside>/)?.[0];
+  assert.ok(card && html.indexOf(card) > html.indexOf('id="questions"'));
+  assert.ok(html.indexOf(card) < html.indexOf("<footer"));
+  assert.match(html, /utm_source=badge-featured/);
+  assert.match(card, /src="\/logos\/klydie-mark\.png"/);
+  assert.match(card, /Speak naturally\. Your slides follow\./);
+  assert.ok(card.includes('href="https://www.producthunt.com/products/klydie?embed=true&amp;utm_source=embed&amp;utm_medium=post_embed"'));
+  assert.match(card, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(card, /Check it out on Product Hunt/);
 });
 
 test("public pages use Klydie links and private pages stay out of search", () => {
