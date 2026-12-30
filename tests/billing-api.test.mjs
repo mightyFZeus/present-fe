@@ -20,7 +20,10 @@ const { sessionEstablished, sessionCleared } = load("../src/features/auth/authSl
 const { billingApi, currentPlanName } = load("../src/features/billing/billingApi.ts");
 
 const owner = "11111111-1111-4111-8111-111111111111";
-const reference = "prezntly-22222222-2222-4222-8222-222222222222";
+const paymentId = "22222222-2222-4222-8222-222222222222";
+const reference = "prezntly-" + paymentId;
+const topUpReference = "klydie-topup-" + paymentId;
+const legacyTopUpReference = "prezntly-topup-" + paymentId;
 const date = "2026-12-01T08:00:00Z";
 const subscription = {
   status: "none",
@@ -91,11 +94,29 @@ test("checkout errors explain the next step without naming a provider", () => {
   assert.equal(checkoutErrorMessage(), "Checkout is unavailable.");
 });
 
+test("billing recognizes both top-up prefixes without confusing them with plans", () => {
+  const { isBillingReference, isCheckout } = billingHooks;
+  const checkout = {
+    currency: "NGN",
+    amountMinor: 100000,
+    authorizationUrl: "https://checkout.paystack.com/test",
+  };
+  for (const ref of [topUpReference, legacyTopUpReference]) {
+    assert.ok(isBillingReference(ref));
+    assert.ok(isCheckout({ ...checkout, reference: ref }, "topup"));
+    assert.equal(isCheckout({ ...checkout, reference: ref }, "subscription"), false);
+  }
+  assert.equal(isCheckout({ ...checkout, reference }, "topup"), false);
+  assert.equal(isBillingReference("klydie-" + paymentId), false);
+  assert.equal(isBillingReference("klydie-topup-invalid"), false);
+  assert.equal(isBillingReference(topUpReference + "/extra"), false);
+});
+
 test("a top-up checkout shows the price and starts its own Paystack payment", async (t) => {
   const checkout = {
     currency: "NGN",
     amountMinor: 100000,
-    reference: "prezntly-topup-22222222-2222-4222-8222-222222222222",
+    reference: topUpReference,
     authorizationUrl: "https://checkout.paystack.com/test-top-up",
   };
   const store = fixture(t, { "/v1/billing/top-up": checkout }, (config) => {
@@ -125,8 +146,8 @@ test("a top-up checkout shows the price and starts its own Paystack payment", as
   assert.match(html, />100 credits<\/p>/);
 });
 
-test("the Paystack return redirects to Workspace only once the API reports payment", async (t) => {
-  const reference = "prezntly-topup-22222222-2222-4222-8222-222222222222";
+test("a legacy top-up return redirects to Workspace only once the API reports payment", async (t) => {
+  const reference = legacyTopUpReference;
   const url = `/v1/billing/payments/${reference}`;
   const responses = {
     [url]: { reference, status: "pending" },
@@ -315,7 +336,7 @@ test("an active plan shows the saved upgrade quote before continuing to Paystack
 });
 
 test("workspace billing checkout and Paystack return keep the workspace in scope", async (t) => {
-  const reference = "prezntly-topup-22222222-2222-4222-8222-222222222222";
+  const reference = topUpReference;
   const workspaceId = "33333333-3333-4333-8333-333333333333";
   const path = "/v1/workspaces/" + workspaceId + "/billing";
   const receipt = { reference, status: "paid", workspaceId };
@@ -354,7 +375,7 @@ test("workspace billing checkout and Paystack return keep the workspace in scope
 test("USD checkouts use signed prices and reject a changed market or a mismatched charge", async (t) => {
   const region = { currency: "USD", pricingProof: "test-usd-proof" };
   const usd = { currency: "USD", amountMinor: 700, reference, authorizationUrl: "https://checkout.paystack.com/test" };
-  const topUp = { ...usd, amountMinor: 300, reference: reference.replace("prezntly-", "prezntly-topup-") };
+  const topUp = { ...usd, amountMinor: 300, reference: topUpReference };
   const bodies = [];
   const store = fixture(t, {
     "/v1/billing/checkout": usd,

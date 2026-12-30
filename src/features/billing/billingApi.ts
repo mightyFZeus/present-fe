@@ -24,7 +24,7 @@ export function isHigherPaidPlan(current: PaidPlan, target: PaidPlan) {
 
 export function isBillingReference(value: unknown): value is string {
   return typeof value === "string" &&
-    /^prezntly-(?:topup-)?[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(value);
+    /^(?:prezntly|(?:klydie|prezntly)-topup)-[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(value);
 }
 
 export type BillingUpgradeQuote = {
@@ -74,8 +74,9 @@ interface Payment {
   status: "pending" | "paid" | "superseded" | "review_required";
 }
 
-export function isCheckout(value: unknown): value is Checkout {
+export function isCheckout(value: unknown, kind?: "subscription" | "topup"): value is Checkout {
   if (!isRecord(value) || !isBillingReference(value.reference) ||
+      (kind !== undefined && value.reference.includes("-topup-") !== (kind === "topup")) ||
       (value.currency !== "NGN" && value.currency !== "USD") ||
       typeof value.amountMinor !== "number" || !Number.isSafeInteger(value.amountMinor) || value.amountMinor <= 0 ||
       typeof value.authorizationUrl !== "string" ||
@@ -166,7 +167,7 @@ export const billingApi = api.injectEndpoints({
         });
         if (result.error) return { error: result.error };
         const checkout = result.data;
-        if (!isCheckout(checkout) || checkout.reference.startsWith("prezntly-topup-")) {
+        if (!isCheckout(checkout, "subscription")) {
           return { error: invalidResponse() };
         }
         const monthly = pricingPlans.find(entry => entry.name === billingPlanNames[plan]);
@@ -193,9 +194,8 @@ export const billingApi = api.injectEndpoints({
         });
         if (result.error) return { error: result.error };
         const checkout = result.data;
-        return isCheckout(checkout) && !checkout.upgrade && checkout.currency === currency &&
-          checkout.amountMinor === amount * 100 &&
-          checkout.reference.startsWith("prezntly-topup-")
+        return isCheckout(checkout, "topup") && !checkout.upgrade && checkout.currency === currency &&
+          checkout.amountMinor === amount * 100
           ? { data: checkout }
           : { error: invalidResponse() };
       },
