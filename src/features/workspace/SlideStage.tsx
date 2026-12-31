@@ -36,7 +36,9 @@ export function SlideStage({ deck, slides, loading, error, retry, controller }: 
       if (next) { event.preventDefault(); controller.navigate(next.id); }
     }}>
       {resource && slide ? <div key={slide.id} className={zoomed ? "stage-page enlarged" : "stage-page"}>
-        <Image src={resource.url} alt={`Slide ${index + 1}: ${slide.title || "Presentation slide"}`} fill sizes="(max-width: 860px) 100vw, calc(100vw - 330px)" className="stage-image" unoptimized priority onError={() => controller.assets.decodeFailed(slide.id, resource.url)} />
+        <Image src={resource.url} alt={`Slide ${index + 1}: ${slide.title || "Presentation slide"}`} fill sizes="(max-width: 860px) 100vw, calc(100vw - 330px)" className="stage-image" unoptimized priority
+          onLoad={() => controller.capture.slideLoaded(w.snapshot!.version, index + 1)}
+          onError={() => controller.assets.decodeFailed(slide.id, resource.url)} />
       </div> : <div className="stage-empty" role={preparing || loading ? "status" : undefined}>
         {preparing ? <FileText size={38} strokeWidth={1.2} aria-hidden="true" /> : imageError ? <FileImage size={38} strokeWidth={1.2} aria-hidden="true" /> : <Presentation size={42} strokeWidth={1.2} aria-hidden="true" />}
         <h2>{deck?.status === "failed" ? "This deck needs another try" : error ? "Presentation unavailable" : preparing ? deck.status === "queued" ? "Your deck is in the queue" : "Preparing your slides" : loading || (slide && !imageError) ? "Loading your slides" : imageError ? "This slide could not load" : "Your slide stage"}</h2>

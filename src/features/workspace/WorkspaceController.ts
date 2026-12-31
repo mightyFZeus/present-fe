@@ -30,7 +30,7 @@ export class WorkspaceController {
   constructor(private store: AppStore, private workspaceId?: string) {
     this.assets = new SlideAssets(store); this.capture = new CaptureController(store); this.bridge = new StateBridge(store);
   }
-  private hidden = () => { if (document.hidden && ["connecting", "permission", "listening"].includes(this.store.getState().workspace.mic.status)) this.capture.hold("Following paused while this tab is hidden.", true); };
+  private hidden = () => { if (document.hidden && ["connecting", "permission", "listening", "reconnecting"].includes(this.store.getState().workspace.mic.status)) this.capture.hold("Following paused while this tab is hidden.", true); };
   private pagehide = () => this.capture.hold(undefined, true);
   attach() {
     this.assets.attach(); this.capture.attach(); this.bridge.attach();

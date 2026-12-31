@@ -9,13 +9,13 @@ import { readLiveSession, validSnapshot } from "./liveValidationHelpers";
 import { finishTranscript } from "@/features/transcripts/transcriptDownload";
 import { currentWorkspaceId } from "@/features/workspace/workspaceScope";
 import { creditLimitReached } from "@/features/credits/creditNoticeSlice";
-import { livePreparing, liveConnecting, liveEventReceived, liveFailed, liveStopped, liveStopping, liveUpdating, transcriptFinished } from "./liveSlice";
+import { liveInterrupted, livePreparing, liveConnecting, liveEventReceived, liveFailed, liveStopped, liveStopping, liveUpdating, transcriptFinished } from "./liveSlice";
 import type { LiveState } from "./liveSlice";
 import type { LiveSessionMetadata, NavigationSnapshot } from "./liveTypes";
 
 export const connectLiveSession = createAsyncThunk<
-  LiveSessionMetadata, { presentationId: string; snapshot: NavigationSnapshot; transcriptId?: string }, ApiThunkConfig
->("live/connect", async ({ presentationId, snapshot, transcriptId }, context) => {
+  LiveSessionMetadata, { presentationId: string; snapshot: NavigationSnapshot; transcriptId?: string; retry?: boolean }, ApiThunkConfig
+>("live/connect", async ({ presentationId, snapshot, transcriptId, retry }, context) => {
   if (!validSnapshot(snapshot)) return context.rejectWithValue({ status: 400, message: "A valid navigation snapshot is required." });
   let path: string;
   try { path = `${presentationPath(presentationId)}/live-sessions`; }
@@ -29,31 +29,44 @@ export const connectLiveSession = createAsyncThunk<
   const owned = () => runtime.isCurrent(generation) && runtime.isLiveIntent(intent);
   const fail = (error: ApiError) => {
     if (owned()) {
+      if (retry && (error.status === "NETWORK_ERROR" || [502, 503, 504].includes(Number(error.status)))) {
+        context.dispatch(liveInterrupted());
+        return context.rejectWithValue(error);
+      }
       context.dispatch(error.status === "CANCELLED" ? liveStopped() : liveFailed(error.message));
       if (owned()) runtime.cancelLive();
     }
     return context.rejectWithValue(error);
   };
   if (context.signal.aborted || !owned()) return fail({ status: "CANCELLED", message: "The live connection was cancelled." });
-  const result = await request({ url: path, method: "POST", data: transcriptId ? { transcriptId } : {} }, context);
+  const result = await request({ url: path, method: "POST", data: transcriptId ? { transcriptId } : {}, timeoutMs: retry ? 5000 : undefined }, context);
   if (result.error) return fail(result.error);
   const session = runtime.origin ? readLiveSession(unwrapData(result.data), runtime.origin) : undefined;
   if (!runtime.isCurrent(generation) || !runtime.isLiveIntent(intent)) {
     return context.rejectWithValue({ status: "STALE_SESSION", message: "The live connection was superseded." });
   }
   if (context.signal.aborted) return fail({ status: "CANCELLED", message: "The live connection was cancelled." });
-  if (!session) return fail(invalidResponse());
+  if (scope !== currentWorkspaceId()) return fail({ status: "STALE_SESSION", message: "Workspace changed." });
+  if (!session || (retry && session.transcriptId !== transcriptId)) return fail(invalidResponse());
   // Tickets are only transient local variables and the socket's one-use auth field.
   const { ticket: _ticket, ...metadata } = session;
   void _ticket;
-  const finish = (message: string) => {
+  let interrupted = false;
+  const finish = (message: string, transient = false) => {
     if (!owned()) return;
+    if (transient && session.transcriptId && (retry || connectedOnce)) {
+      interrupted = true;
+      context.dispatch(liveInterrupted());
+      return;
+    }
     context.dispatch(liveFailed(message));
     if (owned()) runtime.cancelLive();
   };
+  let connectedOnce = false;
   const client: LiveClient = new LiveClient(session, snapshot, runtime.origin!, runtime.socketFactory, {
     active: (): boolean => owned() && runtime.live === client,
     event: (event) => {
+      if (event.type === "ready") connectedOnce = true;
       if (event.type === "error" && event.code === "insufficient_credits") {
         if (member) {
           finish("The workspace has run out of presentation credits.");
@@ -87,6 +100,7 @@ export const connectLiveSession = createAsyncThunk<
     }
     return connected;
   } catch {
+    if (interrupted) return context.rejectWithValue({ status: "NETWORK_ERROR", message: "Connection interrupted." });
     return fail({
       status: context.signal.aborted ? "CANCELLED" : "NETWORK_ERROR",
       message: "The live session could not become ready.",
@@ -98,12 +112,12 @@ export const connectLiveSession = createAsyncThunk<
 
 export function sendLivePcm(store: AppStore, pcm: ArrayBuffer | Uint8Array) {
   if (!store.resources.live) throw new Error("Connect a live session first.");
-  store.resources.live.sendPcm(pcm);
+  return store.resources.live.sendPcm(pcm);
 }
 export function updateLiveSnapshot(store: AppStore, snapshot: NavigationSnapshot) {
   if (!store.resources.live) throw new Error("Connect a live session first.");
   store.resources.live.updateSnapshot(snapshot);
-  store.dispatch(liveUpdating());
+  if (store.getState().live.status === "ready") store.dispatch(liveUpdating(snapshot.held));
 }
 export const stopLiveSession = createAsyncThunk<void, void, ApiThunkConfig>(
   "live/stop", (_, context) => {
@@ -130,12 +144,12 @@ export const finishLiveSession = createAsyncThunk<
       await client.finish();
     }
     if (!runtime.isCurrent(auth.generation)) return;
+    if (runtime.live && runtime.live !== client) return;
     if (runtime.live === client) context.dispatch(stopLiveSession());
 
     const current = context.getState().live;
-    if (current.session?.sessionId === live.session?.sessionId && current.transcriptId === live.transcriptId) {
-      context.dispatch(transcriptFinished());
-    }
+    if (current.session?.sessionId !== live.session?.sessionId || current.transcriptId !== live.transcriptId) return;
+    context.dispatch(transcriptFinished());
     if (auth.accessToken && live.presentationId && live.transcriptId) {
       await context.dispatch(finishTranscript({
         presentationId: live.presentationId,

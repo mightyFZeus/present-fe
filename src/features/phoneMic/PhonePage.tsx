@@ -15,7 +15,7 @@ export function PhoneFollowingControls({ state, command }: {
   if (!following || following === "stopped" || following === "off") return null;
   const held = following === "held" || following === "resumable";
   const busy = following === "starting" || status === "permission" || !!pending;
-  const action = following === "live" ? "hold" : held ? "resume" : "start";
+  const action = following === "live" || following === "reconnecting" ? "hold" : held ? "resume" : "start";
   const label = pending === "stop" ? "Stopping…" : pending === "hold" ? "Holding…" :
     busy ? "Starting…" : action === "hold" ? "Hold" : held ? "Resume" : "Start following";
   const enabled = action === "hold" || (held && status === "paused") ||
@@ -82,7 +82,9 @@ export function PhonePage() {
             ? held ? "Your mic is ready. Resume here or on the presentation screen."
               : "Speak to test your mic. Only this phone hears you until Following starts."
             : "Speak to test the level. Start Following on the presentation device when you’re ready.")}
-          {live && !starting && (state.following === "live"
+          {live && !starting && (state.following === "reconnecting"
+            ? "Reconnecting… The presentation device is discarding microphone audio."
+            : state.following === "live"
             ? "Following your voice. Your microphone is live."
             : "Your microphone is live. Audio goes to the presentation device for Following.")}
         </div>

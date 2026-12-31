@@ -257,6 +257,33 @@ for (const [reason, cancel] of Object.entries({
   });
 }
 
+test("an out-of-order jump loads the displayed slide ahead of queued images", async (t) => {
+  const pending = [];
+  const { store, calls } = fixture(t, () => {
+    const request = deferred();
+    pending.push(request);
+    return request.promise;
+  });
+  await readyDeck(store);
+  const deckSlides = [...slides, { ...slides[0], id: SESSION, position: 5 }];
+  const owner = new SlideAssets(store);
+  owner.attach();
+  t.after(() => owner.detach());
+  owner.load(ID, deckSlides, store.getState().workspace.deckIntent);
+  await until(() => pending.length === 3);
+  const snapshot = manualSlide(store.getState().workspace.snapshot, SESSION, deckSlides);
+  store.dispatch(snapshotChanged({ snapshot, source: "manual", at: 0 }));
+  const image = new Blob(["slide"], { type: "image/png" });
+  pending[0].resolve(image);
+  await until(() => pending.length === 4);
+  assert.equal(calls[3].url, `/v1/presentations/${ID}/slides/${SESSION}/image`);
+  pending[3].resolve(image);
+  await until(() => pending.length === 5);
+  assert.equal(calls[4].url, `/v1/presentations/${ID}/slides/${slides[3].id}/image`);
+  for (const request of pending) request.resolve(image);
+  await until(() => deckSlides.every(({ id }) => store.getState().workspace.images[id]?.status === "ready"));
+});
+
 test("central slide owner bounds concurrency, cancels stale assets and protects replacement URLs", async (t) => {
   const pending = []; const { store } = fixture(t, () => { const d = deferred(); pending.push(d); return d.promise; }); await readyDeck(store);
   const owner = new SlideAssets(store); owner.attach(); t.after(() => owner.detach());
@@ -434,10 +461,21 @@ test("slow first permission happens before provider connection; muted tracks ena
   assert.equal(socket.sent.filter((value) => value instanceof ArrayBuffer).length, 1);
   sendEvent(f.store, "error", { version: f.store.getState().workspace.snapshot.version, code: "matching_unavailable", message: "Matching will retry", acceptsAudio: true });
   assert.equal(tracks.track.stopped, 0); assert.equal(f.store.getState().workspace.mic.status, "listening");
+  const bridge = new StateBridge(f.store);
+  bridge.attach();
+  t.after(() => bridge.detach());
   const current = f.store.getState().workspace.snapshot;
-  f.store.dispatch(snapshotChanged({ snapshot: { ...current, version: current.version + 1 }, source: "manual", at: Date.now() }));
-  node.port.onmessage({ data: { type: "pcm", revision, time: 1, buffer: new ArrayBuffer(640) } });
-  assert.equal(socket.sent.filter((value) => value instanceof ArrayBuffer).length, 1); // Drop old generation buffers.
+  const version = current.version + 1;
+  f.store.dispatch(snapshotChanged({ snapshot: { ...current, version }, source: "manual", at: Date.now() }));
+  assert.equal(JSON.parse(socket.sent.at(-1)).type, "state");
+  const speak = () => node.port.onmessage({ data: { type: "pcm", revision, time: 1, buffer: new ArrayBuffer(640) } });
+  speak();
+  socket.emit(event("stateAck", { version, generation: 2, acceptsAudio: false }));
+  speak();
+  socket.emit(event("ready", { version, generation: 2 }));
+  speak();
+  assert.equal(node.port.messages.at(-1).revision, revision);
+  assert.equal(socket.sent.filter((value) => value instanceof ArrayBuffer).length, 4);
   c.controller.hold(); assert.equal(tracks.track.stopped, 1); assert.equal(c.contexts[0].closed, true); assert.equal(f.store.getState().workspace.snapshot.held, true);
 });
 test("the current capture keeps sending PCM after a renewable access token expires", async (t) => {
@@ -701,3 +739,276 @@ test("actual Google component remounts a fresh broker nonce after a delayed back
   pending[1].resolve({ httpError: 401, body: { error: "Still invalid" } }); await until(() => !f.store.getState().auth.isSigningIn);
   assert.equal(JSON.parse(f.calls[1].data).idToken, "second-google-token");
 });
+
+const replacement = "44444444-4444-4444-8444-444444444444";
+function reconnectFixture(t, onRetry) {
+  let attempt = 0;
+  return fixture(t, (config) => {
+    if (config.url.endsWith("/finish")) return { status: 204 };
+    if (++attempt === 1) return { data: { ...wireSession(), transcriptId: SESSION } };
+    return onRetry?.(attempt) ?? { data: {
+      ...wireSession(), transcriptId: SESSION, sessionId: replacement,
+      ticket: "b".repeat(64), wsPath: "/v1/live-sessions/" + replacement + "/stream",
+    } };
+  });
+}
+
+test("a disconnect resumes the same talk on the latest slide without replay or a second mic", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = reconnectFixture(t);
+  await readyDeck(f.store);
+  const tracks = stream();
+  const c = capture(t, f, async () => tracks);
+  const first = await finishReady(f, c.controller.start());
+  const bridge = new StateBridge(f.store);
+  bridge.attach();
+  t.after(() => bridge.detach());
+  const port = c.nodes[0].port;
+  const old = port.messages.at(-1).revision;
+  const speak = (revision) => port.onmessage({ data: { type: "pcm", revision, time: 1, buffer: new ArrayBuffer(640) } });
+  first.onerror();
+  first.serverClose(1006, "");
+  assert.equal(f.store.getState().workspace.mic.status, "reconnecting");
+  assert.equal(tracks.track.enabled, false);
+  speak(old);
+  const before = f.store.getState().workspace.snapshot;
+  const next = { ...before, version: before.version+1, mainSlideId: slides[1].id,
+    displayedSlideId: slides[1].id, visitedSlideIds: [slides[0].id, slides[1].id] };
+  f.store.dispatch(snapshotChanged({ snapshot: next, source: "manual", at: Date.now() }));
+  t.mock.timers.tick(999);
+  assert.equal(f.calls.length, 1);
+  t.mock.timers.tick(1);
+  await until(() => f.sockets.length === 2);
+  assert.deepEqual(JSON.parse(f.calls[1].data), { transcriptId: SESSION });
+  const second = f.sockets[1];
+  second.open();
+  const auth = JSON.parse(second.sent[0]);
+  assert.equal(auth.ticket, "b".repeat(64));
+  assert.deepEqual(auth.snapshot, next);
+  assert.equal(tracks.track.enabled, false);
+  second.emit(event("ready", { sessionId: replacement, version: next.version }));
+  await pause();
+  assert.equal(f.store.getState().workspace.mic.status, "listening");
+  assert.equal(tracks.track.enabled, true);
+  assert.equal(c.nodes.length, 1);
+  speak(old);
+  assert.equal(second.sent.length, 1);
+  speak(port.messages.at(-1).revision);
+  assert.equal(second.sent.length, 2);
+  second.emit(event("error", { sessionId: replacement, version: next.version,
+    code: "transcript_save_failed", acceptsAudio: true }));
+  assert.equal(f.store.getState().live.saveWarning, true);
+  speak(port.messages.at(-1).revision);
+  assert.equal(second.sent.length, 3);
+  assert.equal(f.store.getState().workspace.mic.status, "listening");
+  second.emit(event("error", { sessionId: replacement, version: next.version,
+    code: "insufficient_credits", acceptsAudio: false }));
+  t.mock.timers.tick(30000);
+  assert.equal(tracks.track.stopped, 1);
+  assert.equal(f.calls.length, 2);
+});
+
+test("sustained congestion retries at 1, 2, 4 and 8 seconds then waits for explicit Resume", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = reconnectFixture(t, () => ({ httpError: 502 }));
+  await readyDeck(f.store);
+  const tracks = stream();
+  const c = capture(t, f, async () => tracks);
+  const first = await finishReady(f, c.controller.start());
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  first.bufferedAmount = 6400;
+  const port = c.nodes[0].port;
+  for (now of [0, 2000]) port.onmessage({ data: {
+    type: "pcm", revision: port.messages.at(-1).revision, time: 1, buffer: new ArrayBuffer(1600),
+  } });
+  assert.equal(f.store.getState().workspace.mic.status, "reconnecting");
+  for (const [i, delay] of [1000, 2000, 4000, 8000].entries()) {
+    t.mock.timers.tick(delay - 1);
+    await pause();
+    assert.equal(f.calls.length, i+1);
+    t.mock.timers.tick(1);
+    await pause();
+    assert.equal(f.calls.length, i+2);
+  }
+  t.mock.timers.tick(60000);
+  assert.equal(f.calls.length, 5);
+  assert.equal(f.store.getState().workspace.mic.status, "held");
+  assert.equal(tracks.track.stopped, 1);
+});
+
+for (const reason of ["hold", "stop", "logout", "switch", "muted", "policy", "expired"]) {
+  test("automatic recovery is canceled on " + reason, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const f = reconnectFixture(t);
+    await readyDeck(f.store);
+    const tracks = stream();
+    const c = capture(t, f, async () => tracks);
+    const first = await finishReady(f, c.controller.start());
+    first.onerror();
+    first.serverClose(reason === "policy" ? 1008 : 1006, "rejected");
+    if (reason === "hold") c.controller.hold();
+    if (reason === "stop") c.controller.stop();
+    if (reason === "logout") await f.store.dispatch(logout());
+    if (reason === "switch") f.store.dispatch(deckSelected({ id: replacement, filename: "another.pdf" }));
+    if (reason === "muted") tracks.track.onmute();
+    if (reason === "expired") {
+      const later = Date.now()+301000;
+      t.mock.method(Date, "now", () => later);
+    }
+    t.mock.timers.tick(16000);
+    await pause();
+    assert.equal(tracks.track.stopped, 1);
+    assert.equal(f.calls.filter((call) => call.url.endsWith("/live-sessions")).length, 1);
+  });
+}
+
+test("browser diagnostics report only counters, elapsed times and slide positions", (t) => {
+  const { FollowingMetrics } = load("../src/features/live/FollowingMetrics.ts");
+  let now = 1000;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(Date, "now", () => now);
+  const events = [];
+  const state = {
+    workspace: { snapshot: { version: 1 }, lastAutoAt: 0, lastManualAt: 0 },
+    live: { segments: [{ sequence: 2, at: 1200, text: "PRIVATE" }], publishedSeq: 2, transcriptId: ID },
+  };
+  const metrics = new FollowingMetrics(state, event => events.push(event));
+  now = 1500;
+  state.workspace.snapshot.version++;
+  state.workspace.lastAutoAt = now;
+  metrics.navigation(state);
+  metrics.shown(1, 8);
+  metrics.shown(2, 3);
+  metrics.shown(2, 3);
+  now += 1000;
+  state.workspace.snapshot.version++;
+  state.workspace.lastManualAt = now;
+  metrics.navigation(state);
+  metrics.shown(3, 4);
+  metrics.drop(1600, true);
+  metrics.interrupted();
+  metrics.retry();
+  now += 1000;
+  metrics.resumed();
+  metrics.finish(true);
+  assert.deepEqual(events.map(e => e.type), ["start", "auto", "manual", "interrupted", "resumed", "end"]);
+  assert.equal(events[1].finalToDisplayMs, 300);
+  assert.equal(events.at(-1).quickCorrections, 1);
+  assert.equal(events.at(-1).transitionDroppedMs, 50);
+  assert.equal(events.at(-1).offlineMs, 1000);
+  assert.equal(events.at(-1).uninterrupted, false);
+  assert.ok(!JSON.stringify(events).includes(ID) && !JSON.stringify(events).includes("PRIVATE"));
+});
+
+test("rehearsal scores distinguish late, incorrect, manual, missed and unwanted moves", async () => {
+  const { score } = await import("../scripts/score-following.mjs");
+  const cues = [
+    { atMs: 100, kind: "stay" }, { atMs: 1000, kind: "speech", slide: 2 },
+    { atMs: 5000, kind: "speech", slide: 3 }, { atMs: 8000, kind: "command", slide: 4 },
+    { atMs: 10000, kind: "speech", slide: 5 }, { atMs: 14000, kind: "stay" },
+  ];
+  const events = [
+    { type: "start", atMs: 0 }, { type: "auto", atMs: 80, slide: 4 },
+    { type: "auto", atMs: 600, slide: 3 }, { type: "auto", atMs: 3100, slide: 2 },
+    { type: "auto", atMs: 5100, slide: 2 }, { type: "auto", atMs: 5200, slide: 3 },
+    { type: "auto", atMs: 8700, slide: 4 }, { type: "manual", atMs: 12000, slide: 5 },
+    { type: "end", atMs: 30000, uninterrupted: true },
+  ];
+  const result = score([{ cues, events }]);
+  assert.equal(result.speech.late, 1);
+  assert.equal(result.speech.wrong, 1);
+  assert.equal(result.speech.missed, 1);
+  assert.equal(result.command.correctPercent, 100);
+  assert.equal(result.stay.correctPercent, 50);
+  assert.equal(result.unwanted, 4);
+  assert.equal(result.manual, 1);
+  assert.equal(result.cueToDisplay.p95Ms, 2100);
+  assert.equal(result.finalToDisplay.p95Ms, null);
+  assert.throws(() => score([{ cues: cues.reverse(), events }]), /cue/);
+});
+
+test("phone relay keeps sending during slide changes and drops outage audio", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = reconnectFixture(t);
+  await readyDeck(f.store);
+  const { phoneChanged } = load("../src/features/workspace/workspaceSlice.ts");
+  f.store.dispatch(phoneChanged("ready"));
+  const c = capture(t, f, () => assert.fail("unexpected laptop mic"));
+  let relay;
+  c.controller.phone.takeStream = async (consume) => {
+    relay = consume;
+    f.store.dispatch(phoneChanged("streaming"));
+  };
+  const bridge = new StateBridge(f.store);
+  bridge.attach();
+  t.after(() => bridge.detach());
+  const first = await finishReady(f, c.controller.start(true));
+  const current = f.store.getState().workspace.snapshot;
+  const version = current.version + 1;
+  f.store.dispatch(snapshotChanged({ snapshot: { ...current, version }, source: "auto", at: Date.now() }));
+  relay(new ArrayBuffer(1600));
+  first.emit(event("stateAck", { version, generation: 2, acceptsAudio: false }));
+  relay(new ArrayBuffer(1600));
+  assert.equal(first.sent.filter((frame) => frame instanceof ArrayBuffer).length, 2);
+  first.serverClose(1006, "");
+  relay(new ArrayBuffer(1600));
+  t.mock.timers.tick(1000);
+  await until(() => f.sockets.length === 2);
+  const second = f.sockets[1];
+  second.open();
+  second.emit(event("ready", { sessionId: replacement, version }));
+  await pause();
+  assert.equal(second.sent.length, 1);
+  relay(new ArrayBuffer(1600));
+  assert.equal(second.sent.length, 2);
+  c.controller.hold();
+  relay(new ArrayBuffer(1600));
+  assert.equal(second.sent.length, 2);
+});
+
+test("Stop cancels an in-flight replacement grant even when its response arrives late", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const grant = deferred();
+  const f = reconnectFixture(t, () => grant.promise);
+  await readyDeck(f.store);
+  const tracks = stream();
+  const c = capture(t, f, async () => tracks);
+  const first = await finishReady(f, c.controller.start());
+  first.serverClose(1006, "");
+  t.mock.timers.tick(1000);
+  await until(() => f.calls.length === 2);
+  c.controller.stop();
+  grant.resolve({ data: { ...wireSession(), transcriptId: SESSION } });
+  await pause();
+  assert.equal(f.sockets.length, 1);
+  assert.equal(tracks.track.stopped, 1);
+  assert.equal(f.store.getState().workspace.mic.status, "off");
+  assert.equal(f.calls.filter((call) => call.url.endsWith("/finish")).length, 1);
+});
+
+for (const [code, reason] of [[1011, "slow consumer"], [1000, "presentation unavailable"]]) {
+  test("server end immediately silences the mic and respects the close reason " + reason, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const f = reconnectFixture(t);
+    await readyDeck(f.store);
+    const tracks = stream();
+    const c = capture(t, f, async () => tracks);
+    const first = await finishReady(f, c.controller.start());
+    const version = f.store.getState().workspace.snapshot.version;
+    first.emit(event("ended", { version, acceptsAudio: false }));
+    assert.equal(tracks.track.enabled, false);
+    first.serverClose(code, reason);
+    t.mock.timers.tick(1000);
+    await pause();
+    if (code === 1011) {
+      assert.equal(f.sockets.length, 2);
+      assert.equal(f.store.getState().workspace.mic.status, "reconnecting");
+      c.controller.hold();
+    } else {
+      assert.equal(f.sockets.length, 1);
+      assert.equal(tracks.track.stopped, 1);
+      assert.equal(f.store.getState().workspace.mic.status, "error");
+    }
+  });
+}

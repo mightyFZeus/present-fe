@@ -77,7 +77,11 @@ export class PresentationController {
 
   async exit() {
     this.operation++;
-    this.workspace.capture.hold(undefined, true);
+    // Stop already closes the transport. Holding again would offer Resume
+    // for a finished transcript or for a presentation opened without audio.
+    if (this.store.getState().workspace.mic.status !== "off") {
+      this.workspace.capture.hold(undefined, true);
+    }
     const scope = this.scope();
     if (scope && scope.document.fullscreenElement === scope.root) {
       Reflect.set(scope.root, fullscreenOwner, scope.token);
@@ -160,7 +164,7 @@ export class PresentationController {
     const toolbar = this.root?.querySelector("[data-presentation-controls]");
     return view.active && state.workspace.mic.status === "listening" &&
       !state.workspace.snapshot?.held &&
-      !state.workspace.mic.error && !state.live.error && !view.fullscreenError &&
+      !state.workspace.mic.error && !state.live.error && !state.live.saveWarning && !view.fullscreenError &&
       !toolbar?.contains(this.document?.activeElement ?? null);
   }
   private canRestoreFocus(target?: HTMLElement | null): target is HTMLElement {

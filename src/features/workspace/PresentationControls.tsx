@@ -19,11 +19,12 @@ export function PresentationControls({ slides, ready, workspace, controller, onP
   const live = useAppSelector((value) => value.live);
   const authenticated = useAppSelector((value) => !!value.auth.accessToken);
   const index = slides.findIndex((slide) => slide.id === state.snapshot?.displayedSlideId);
-  const following = state.mic.status === "listening" && !state.snapshot?.held;
+  const reconnecting = state.mic.status === "reconnecting";
+  const following = (reconnecting || state.mic.status === "listening") && !state.snapshot?.held;
   const busy = state.mic.status === "permission" || state.mic.status === "connecting";
   const paused = state.mic.status === "held" || state.mic.status === "error" ||
     state.mic.status === "listening" && !!state.snapshot?.held;
-  const status = busy ? "Starting" : state.mic.status === "error" ? "Following paused" :
+  const status = reconnecting ? "Reconnecting…" : busy ? "Starting" : state.mic.status === "error" ? "Following paused" :
     state.mic.status === "off" ? "Microphone off" : following ?
       live.status === "ready" && live.acceptsAudio ? "Following" : "Changing slide" : "On hold";
   const micStatus = state.phone === "computer" ? status :
@@ -49,9 +50,10 @@ export function PresentationControls({ slides, ready, workspace, controller, onP
           <Smartphone size={18} aria-hidden="true" /><span>Mic options</span>
         </button> :
         <button disabled={!authenticated || !ready || !state.snapshot || busy || !canStart(state.phone)} onClick={() => void workspace.capture.start()}><Mic size={18} aria-hidden="true" /><span>{busy ? "Starting" : paused ? "Resume" : "Follow"}</span></button>}
-      <button aria-label={busy ? "Cancel microphone startup" : "Stop following"} disabled={!busy && state.mic.status !== "listening" && state.mic.status !== "held" && state.mic.status !== "error"} onClick={() => workspace.capture.stop()}><Square size={18} aria-hidden="true" /></button>
+      <button aria-label={busy ? "Cancel microphone startup" : "Stop following"} disabled={!busy && !reconnecting && state.mic.status !== "listening" && state.mic.status !== "held" && state.mic.status !== "error"} onClick={() => workspace.capture.stop()}><Square size={18} aria-hidden="true" /></button>
       <button aria-label={view.fullscreen ? "Exit full screen" : "Enter full screen"} onClick={() => void controller.toggleFullscreen()}>{view.fullscreen ? <Minimize size={18} aria-hidden="true" /> : <Maximize size={18} aria-hidden="true" />}</button>
     </div>
+    {live.saveWarning && <p className="presentation-error" role="status">Some words may be missing from the saved transcript.</p>}
     {error && <p className="presentation-error" role="alert">{error}</p>}
   </div>;
 }

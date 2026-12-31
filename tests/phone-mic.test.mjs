@@ -594,6 +594,8 @@ test("phone controls reflect only host-confirmed Following, separate from microp
   assert.doesNotMatch(view("ready"), /Stop following/);
   assert.match(view("starting"), /Starting…/);
   assert.match(view("live", "streaming"), /Hold/);
+  assert.match(view("reconnecting", "streaming"), /Hold/);
+  assert.match(view("reconnecting", "streaming"), /Stop following/);
   assert.match(view("held", "paused"), /Resume/);
   for (const phase of ["starting", "live", "held", "resumable"]) {
     assert.match(view(phase), /Stop following/);
