@@ -65,3 +65,13 @@ test("public pages use Klydie links and private pages stay out of search", () =>
     assert.match(tags(path, load("../src/app" + path + "/page.tsx")), /noindex/);
   }
 });
+
+test("the www alias permanently redirects to Klydie and keeps the path and query", () => {
+  const { proxy } = load("../src/proxy.ts");
+  const path = "/resources/automatic-slide-changes?source=docs&tag=one&tag=two";
+  const response = proxy(new Request("https://www.klydie.com" + path));
+
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get("location"), "https://klydie.com" + path);
+  assert.equal(proxy(new Request("https://klydie.com" + path)).headers.get("location"), null);
+});
