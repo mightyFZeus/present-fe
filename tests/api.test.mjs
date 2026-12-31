@@ -301,7 +301,7 @@ test("graceful Stop times out if the peer never closes", async (t) => {
   const stop = client.finish();
   assert.equal(client.finish(), stop);
   assert.deepEqual(socket.sent.slice(1).map((data) => JSON.parse(data)), [{ type: "stop" }]);
-  t.mock.timers.tick(4499);
+  t.mock.timers.tick(6999);
   assert.equal(socket.closed, false);
   t.mock.timers.tick(1);
   await stop;

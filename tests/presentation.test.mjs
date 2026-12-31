@@ -218,16 +218,26 @@ test("presentation view shows current live speech outside the auto-hidden contro
   assert.match(render(), /Recent speech.*Audience focus is the goal/);
 });
 
+test("exiting after Stop leaves the microphone off and does not offer Resume", async (t) => {
+  const f = attached(t);
+  f.store.dispatch(micChanged({ status: "listening" }));
+  f.workspace.capture.stop();
+  await f.controller.exit();
+  assert.equal(f.calls.hold, 0);
+  assert.equal(f.store.getState().workspace.mic.status, "off");
+  assert.equal(selectPresentation(f.store.getState()).active, false);
+});
+
 test("fullscreen is gesture-only, Escape leaves native first, and unsupported fullscreen preserves capture", async (t) => {
   const f = attached(t); f.controller.enter(); f.time.flushFrames();
   assert.equal(f.document.fullscreenElement, null); assert.equal(f.calls.start, 0);
   await f.controller.toggleFullscreen(); assert.equal(f.document.fullscreenElement, f.root);
   key(f.document, "Escape"); await Promise.resolve();
   assert.equal(f.document.fullscreenElement, null); assert.equal(selectPresentation(f.store.getState()).active, true); assert.equal(f.calls.hold, 0);
-  key(f.document, "Escape"); await Promise.resolve(); assert.equal(selectPresentation(f.store.getState()).active, false); assert.equal(f.calls.hold, 1);
+  key(f.document, "Escape"); await Promise.resolve(); assert.equal(selectPresentation(f.store.getState()).active, false); assert.equal(f.calls.hold, 0);
   f.controller.enter(); f.root.requestFullscreen = undefined;
   await f.controller.toggleFullscreen(); assert.equal(selectPresentation(f.store.getState()).active, true);
-  assert.match(selectPresentation(f.store.getState()).fullscreenError, /unavailable/); assert.equal(f.calls.start, 0); assert.equal(f.calls.hold, 1);
+  assert.match(selectPresentation(f.store.getState()).fullscreenError, /unavailable/); assert.equal(f.calls.start, 0); assert.equal(f.calls.hold, 0);
 });
 
 test("late fullscreen requests after exit, reset or detach clean only their owned root and ignore stale errors", async (t) => {
@@ -259,7 +269,7 @@ test("a pending native exit cannot clear a newer presentation entry", async (t) 
   const pending = deferred(); f.document.exitFullscreen = () => pending.promise;
   const exit = f.controller.exit(); f.controller.enter();
   pending.resolve(); await exit;
-  assert.equal(selectPresentation(f.store.getState()).active, true); assert.equal(f.calls.hold, 1);
+  assert.equal(selectPresentation(f.store.getState()).active, true); assert.equal(f.calls.hold, 0);
 });
 
 

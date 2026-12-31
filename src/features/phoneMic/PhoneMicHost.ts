@@ -40,6 +40,7 @@ export class PhoneMicHost {
     switch (mic.status) {
       case "permission":
       case "connecting": return "starting";
+      case "reconnecting": return "reconnecting";
       case "listening": return "live";
       case "held":
       case "error": return phone === "ready" ? "resumable" : "held";

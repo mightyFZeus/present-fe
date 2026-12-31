@@ -5,7 +5,7 @@ import type { NavigationSnapshot } from "@/features/live/liveTypes";
 
 export type PhoneStatus = "computer" | "pairing" | "waiting" | "confirm" | "linking" |
   "paused" | "ready" | "starting" | "streaming" | "lost";
-export type MicStatus = "off" | "connecting" | "permission" | "listening" | "held" | "error";
+export type MicStatus = "reconnecting" | "off" | "connecting" | "permission" | "listening" | "held" | "error";
 export interface WorkspaceState {
   deck: { id: string; filename: string; updatedAt?: string } | null;
   deckIntent: number;

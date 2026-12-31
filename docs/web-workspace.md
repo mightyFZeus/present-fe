@@ -115,7 +115,7 @@ A newer proposal, including a stay, replaces the pending move. Manual navigation
 Hold, Stop, errors and session changes cancel it. The browser discards a timer
 that runs more than 500 ms late.
 The state bridge coalesces rapid controls to the latest snapshot while waiting
-for server acknowledgment/readiness. Audio is gated during that transition.
+for server acknowledgment/readiness. An active microphone keeps sending audio during ordinary slide changes.
 
 ## Phone controls
 
@@ -150,14 +150,21 @@ Hold immediately disposes tracks/context and publishes held state. Stop also
 closes the live session. Hidden tabs/pagehide, device loss, processing failure,
 terminal connection errors, logout, account change and expiry stop capture; resume
 is always explicit. Recoverable matching errors with acceptsAudio true keep
-capture active and show a message. Snapshot changes reset DSP partial buffers;
-revision/time/readiness guards reject queued obsolete audio. If the next
+capture active and show a message. The browser rejects old frames after
+a connection change. It keeps the encoder running on the same connection. If the next
 frame cannot fit in the 6,400-byte send buffer, the browser drops it.
 Once space opens, the browser sends only fresh audio. Speech during the gap
 can be missing from the transcript. If the buffer blocks audio for two
-consecutive seconds, Following stops. Capture stops when the server ends the session.
-The browser waits briefly for the server's close reason and shows a specific
-message for known reasons.
+consecutive seconds or the network disconnects, the presenter sees Reconnecting.
+The laptop disables the input track or discards incoming phone frames. A paired
+phone can still send audio to the laptop. Manual slide controls, Hold and Stop
+remain available. The browser retries after 1, 2, 4 and 8 seconds. Each attempt
+waits for a fresh ticket and server readiness. After four failures, use Resume.
+Thirty seconds of stable listening resets this limit. A phone that loses its
+own connection needs a new pairing. When the server sends an end event,
+audio stops immediately. The browser waits up to 500 ms for the close reason.
+A subsequent 1011 “slow consumer” close allows automatic recovery. A normal
+server end stops capture.
 
 Microphone APIs require a secure context (localhost is accepted). Browser/device
 permission and real provider connectivity still need user testing. No audio,
@@ -316,6 +323,8 @@ Transcript metadata uses the shared RTK Query API.
 
 Hold and Resume retain one transcript ID, including after a failed reconnection.
 Stop closes that transcript and clears the retained ID before the next Start.
+If the server cannot save more text, a warning stays visible. Following can
+continue. A downloaded transcript can have gaps.
 Opening a deck can load transcript history without starting the microphone.
 Presentation view hides the transcript panel from the audience-facing surface.
 A download contains saved finalized speech. A last unfinished phrase is omitted.

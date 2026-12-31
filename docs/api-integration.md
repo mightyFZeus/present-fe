@@ -132,20 +132,26 @@ Audio is raw signed PCM16 little-endian, mono, 16 kHz, with nonempty even frames
 of at most 3200 bytes. The client gates audio until `ready.acceptsAudio` and caps
 outgoing buffered audio at 6,400 bytes. `CaptureController` manages the microphone.
 The AudioWorklet uses the shared encoder to send 50 ms frames of 1,600 bytes
-even during silence. It discards partial and queued frames when the snapshot
-changes. It never records or replays microphone audio.
-State updates require a strictly higher snapshot version and immediately gate
-new audio until state acknowledgment plus readiness. `snapshot.held` is the only
+even during silence. The encoder keeps its partial frame on an ordinary slide
+change. The connection and epoch identify the audio stream. A new connection,
+Hold or Stop invalidates the old frames. Klydie never replays gap audio.
+State updates require a strictly higher snapshot version. An active stream
+continues after the state frame. Only current, acknowledged snapshots can
+move slides. Initial startup and Resume still require readiness. `snapshot.held` is the only
 Hold/Resume control. The UI must publish a new full snapshot after applying a
 proposal or manual navigation; this transport never assumes a proposal was applied.
 
-Events are validated and fenced by session/epoch/generation/version and published
-proposal sequence. A proposal may be older than the latest transcript while newer
-speech is pending; requiring equality would starve navigation. Wrong-generation
-terminal events and late old connections are ignored. New connect attempts/Stop
-invalidate pending ticket requests. Reconnect always creates a fresh session and
-ticket; there is no transparent reconnect or audio replay. Auth expiry, logout,
-Stop, socket failure and unmount cleanup close resources. Readiness permits the
+The client checks the session and epoch on incoming events. Transcript save
+warnings and credit exhaustion still apply across slide versions and generations
+within that stream. Proposals must match the current version and generation
+and advance the published proposal sequence. They can refer to earlier text
+while newer speech is pending. Late events from old connections are ignored.
+New connect attempts and Stop
+invalidate pending requests. When an established connection drops, the client
+can request a fresh ticket with the unfinished transcript ID. It verifies
+the same workspace and transcript before opening the socket. A replacement
+cannot extend the original capture deadline. Auth expiry, logout, Stop, terminal
+socket errors and unmount close resources. Readiness permits the
 backend's DB/provider startup time; first auth is still sent immediately on open.
 
 The backend must have its server-only Google/OpenAI/ElevenLabs configuration and

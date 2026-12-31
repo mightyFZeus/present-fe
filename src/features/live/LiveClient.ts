@@ -4,7 +4,7 @@ import { parseLiveEvent, validSnapshot } from "./liveValidationHelpers";
 const MAX_BUFFERED_AUDIO_BYTES = 6400;
 const AUDIO_BACKLOG_LIMIT_MS = 2000;
 const SERVER_CLOSE_GRACE_MS = 500;
-const STOP_CLOSE_TIMEOUT_MS = 4500;
+const STOP_CLOSE_TIMEOUT_MS = 7000;
 const CONNECTION_ENDED = "The live connection ended. Resume following when ready.";
 const TRANSCRIPT_SAVE_FAILED = "Transcript saving stopped. Download the saved text, select Stop, then start a new session.";
 const TRANSCRIPTION_UNAVAILABLE = "Speech recognition is unavailable. Resume following to try again.";
@@ -32,7 +32,7 @@ function closeMessage(code: number, reason: string): string {
 export interface LiveCallbacks {
   active(): boolean;
   event(event: LiveEvent): void;
-  error(message: string): void;
+  error(message: string, transient?: boolean): void;
   ended(): void;
 }
 
@@ -46,6 +46,8 @@ export class LiveClient implements LiveHandle {
   private lastFinal = 0;
   private lastPublished = 0;
   private ready = false;
+  private streaming = false;
+  private errorTimer?: ReturnType<typeof setTimeout>;
   private awaitingAck = false;
   private closed = false;
   private serverEnded = false;
@@ -99,12 +101,15 @@ export class LiveClient implements LiveHandle {
         } catch { this.fail("Live authentication could not be sent."); }
       };
       this.socket.onmessage = (event) => this.receive(event.data);
-      this.socket.onerror = () => {
-        if (!this.serverEnded && !this.finishing) this.fail("The live connection is unavailable.");
-      };
+      this.socket.onerror = () => this.awaitClose();
       this.socket.onclose = ({ code, reason }) => {
         if (this.finishing && code === 1000 && !this.finishing.error) this.close();
-        else this.fail(this.finishing?.error ?? closeMessage(code, reason));
+        else {
+          const transient = code === 1011 && reason === "slow consumer" ||
+            (!this.serverEnded && (code === 1006 || code === 1012 || code === 1013 ||
+              (code === 1008 && reason === "input queue exceeded")));
+          this.fail(this.finishing?.error ?? closeMessage(code, reason), transient);
+        }
       };
       this.expiry = setTimeout(() => {
         if (!this.closed && !this.finishing && this.callbacks.active()) this.callbacks.ended();
@@ -113,10 +118,17 @@ export class LiveClient implements LiveHandle {
     });
   }
 
+  private awaitClose() {
+    // Wait for the close reason. Policy failures must never trigger a retry.
+    if (!this.serverEnded && !this.finishing && !this.errorTimer) {
+      this.errorTimer = setTimeout(() => this.fail(CONNECTION_ENDED, true), SERVER_CLOSE_GRACE_MS);
+    }
+  }
+
   private timeout(milliseconds: number) {
     if (this.timer) clearTimeout(this.timer);
     const remaining = Date.parse(this.metadata.expiresAt) - Date.now();
-    this.timer = setTimeout(() => this.fail("Live readiness timed out."), Math.max(0, Math.min(milliseconds, remaining)));
+    this.timer = setTimeout(() => this.fail("Live readiness timed out.", true), Math.max(0, Math.min(milliseconds, remaining)));
   }
 
   private usable() {
@@ -137,6 +149,12 @@ export class LiveClient implements LiveHandle {
     // Credits belong to the live session, regardless of which slide is active.
     const creditLimit = event.type === "error" && event.code === "insufficient_credits" &&
       !event.acceptsAudio;
+    // Save warnings describe the whole transcript, including during a state change or Stop.
+    if (event.type === "error" && event.code === "transcript_save_failed" &&
+        (event.acceptsAudio || event.held || this.finishing) && this.epoch) {
+      this.callbacks.event(event);
+      return;
+    }
     if (!creditLimit && event.version !== this.snapshot.version) return;
     if (!this.epoch) {
       if (!["ready", "error", "ended"].includes(event.type)) { this.fail("Live readiness is required."); return; }
@@ -153,7 +171,7 @@ export class LiveClient implements LiveHandle {
     if (event.type === "ready") {
       if (this.awaitingAck || (this.generation !== 0 && event.generation !== this.generation) ||
           event.held !== this.snapshot.held || event.acceptsAudio !== !event.held) return;
-      this.generation = event.generation; this.ready = true;
+      this.generation = event.generation; this.ready = true; this.streaming = event.acceptsAudio;
       if (this.timer) clearTimeout(this.timer);
       this.callbacks.event(event);
       this.resolve?.(this.metadata); this.resolve = undefined; this.reject = undefined;
@@ -188,7 +206,7 @@ export class LiveClient implements LiveHandle {
     }
     if (event.type === "ended") {
       this.serverEnded = true;
-      this.ready = false;
+      this.ready = false; this.streaming = false;
       this.clearTimers();
       // The server sends the close frame with its reason after this event.
       if (!this.finishing) this.timer = setTimeout(() => this.fail(CONNECTION_ENDED), SERVER_CLOSE_GRACE_MS);
@@ -197,18 +215,21 @@ export class LiveClient implements LiveHandle {
   }
 
   updateSnapshot(snapshot: NavigationSnapshot) {
-    if (!this.usable() || this.finishing || !this.ready || !this.socket || this.socket.readyState !== 1 || !validSnapshot(snapshot) ||
+    if (!this.usable() || this.finishing || !this.ready || !this.socket || !validSnapshot(snapshot) ||
         snapshot.version <= this.snapshot.version) throw new Error("A ready session and increasing valid snapshot are required.");
+    if (this.socket.readyState !== 1) { this.awaitClose(); return; }
     this.ready = false; this.awaitingAck = true; this.snapshot = structuredClone(snapshot);
-    this.audioBlockedAt = undefined;
-    this.socket.send(JSON.stringify({ type: "state", snapshot: this.snapshot }));
+    // State and PCM share a FIFO socket. Only an already open stream can continue.
+    this.streaming = this.streaming && !snapshot.held;
+    try { this.socket.send(JSON.stringify({ type: "state", snapshot: this.snapshot })); }
+    catch { this.fail(CONNECTION_ENDED, true); return; }
     this.timeout(20_000);
   }
 
   sendPcm(data: ArrayBuffer | Uint8Array) {
-    if (!this.usable() || this.finishing || !this.ready || this.snapshot.held || !this.socket) throw new Error("Audio is not currently accepted.");
+    if (!this.usable() || this.finishing || !this.streaming || this.snapshot.held || !this.socket) throw new Error("Audio is not currently accepted.");
     // The native socket can start closing before it delivers the close event.
-    if (this.socket.readyState !== 1) return;
+    if (this.socket.readyState !== 1) { this.awaitClose(); return false; }
     if (!(data instanceof ArrayBuffer) && !(data instanceof Uint8Array)) throw new Error("PCM bytes are required.");
     const length = data.byteLength;
     if (!length || length > 3200 || length % 2) throw new Error("Audio must be nonempty PCM16 frames of at most 3200 bytes.");
@@ -216,15 +237,20 @@ export class LiveClient implements LiveHandle {
       const now = performance.now();
       this.audioBlockedAt ??= now;
       if (now - this.audioBlockedAt >= AUDIO_BACKLOG_LIMIT_MS) {
-        this.fail("The connection could not keep up with the audio. Resume following when ready.");
+        this.fail("The connection could not keep up with the audio. Resume following when ready.", true);
         throw new Error("Audio buffer exceeded.");
       }
       // Drop the current audio frame. Sending it later would replay old speech.
-      return;
+      return false;
     }
     this.audioBlockedAt = undefined;
     const bytes = data instanceof ArrayBuffer ? data.slice(0) : Uint8Array.from(data).buffer;
-    this.socket.send(bytes);
+    try { this.socket.send(bytes); }
+    catch {
+      this.fail(CONNECTION_ENDED, true);
+      return false;
+    }
+    return true;
   }
 
   finish(): Promise<void> {
@@ -248,13 +274,14 @@ export class LiveClient implements LiveHandle {
   }
 
   private clearTimers() {
+    if (this.errorTimer) clearTimeout(this.errorTimer);
     if (this.timer) clearTimeout(this.timer);
     if (this.expiry) clearTimeout(this.expiry);
   }
-  private fail(message: string) {
+  private fail(message: string, transient = false) {
     if (this.closed) return;
     this.reject?.(new Error(message)); this.reject = undefined;
-    if (this.callbacks.active()) this.callbacks.error(message);
+    if (this.callbacks.active()) this.callbacks.error(message, transient && !this.finishing);
     this.close();
   }
   close() {

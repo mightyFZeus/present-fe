@@ -43,7 +43,10 @@ export class SlideAssets {
   }
   private async worker() {
     while (this.queue.length) {
-      const entry = this.queue.shift()!;
+      // A speaker can jump across the deck while the other images are loading.
+      const displayed = this.store.getState().workspace.snapshot?.displayedSlideId;
+      const at = this.queue.findIndex((item) => item.id === displayed && this.current(item));
+      const entry = at > 0 ? this.queue.splice(at, 1)[0]! : this.queue.shift()!;
       if (!this.current(entry)) continue;
       const task = this.store.dispatch(loadSlideImage({ presentationId: entry.deck, slideId: entry.id }));
       entry.abort = task.abort;

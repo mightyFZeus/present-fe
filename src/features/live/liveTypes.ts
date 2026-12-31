@@ -45,6 +45,6 @@ export interface LiveEvent {
 export interface LiveHandle {
   close(): void;
   finish(): Promise<void>;
-  sendPcm(data: ArrayBuffer | Uint8Array): void;
+  sendPcm(data: ArrayBuffer | Uint8Array): boolean;
   updateSnapshot(snapshot: NavigationSnapshot): void;
 }

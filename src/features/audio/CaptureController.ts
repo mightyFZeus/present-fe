@@ -1,3 +1,4 @@
+import { FollowingMetrics } from "@/features/live/FollowingMetrics";
 import { accessIssue, microphoneIssues, type MicrophoneIssue } from "./microphoneIssues";
 import { presentationPhoneOptionsChanged } from "@/features/workspace/presentationSlice";
 import type { FollowAction } from "@/features/phoneMic/following";
@@ -5,7 +6,7 @@ import { PhoneMicHost, canStart } from "@/features/phoneMic/PhoneMicHost";
 import type { AppStore } from "@/store/store";
 import { connectLiveSession, finishLiveSession, sendLivePcm, stopLiveSession } from "@/features/live/liveThunks";
 import { sessionCleared } from "@/features/auth/authSlice";
-import { presentationQueryId } from "@/features/workspace/workspaceScope";
+import { currentWorkspaceId, presentationQueryId } from "@/features/workspace/workspaceScope";
 import { presentationsApi } from "@/features/presentations/presentationsApi";
 import { micChanged, micLevel, snapshotChanged } from "@/features/workspace/workspaceSlice";
 
@@ -24,7 +25,17 @@ const browserEnvironment: CaptureEnvironment = {
   },
   worklet: (context) => new AudioWorkletNode(context, "present-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] }),
 };
+const retryDelays = [1000, 2000, 4000, 8000];
+
 interface Operation {
+  metrics?: FollowingMetrics;
+  scope: string;
+  attempts: number;
+  retryTimer?: ReturnType<typeof setTimeout>;
+  deadline?: number;
+  expiry?: ReturnType<typeof setTimeout>;
+  stable?: ReturnType<typeof setTimeout>;
+  recovering?: boolean;
   phone: boolean;
   context: AudioContext;
   auth: number;
@@ -84,11 +95,16 @@ export class CaptureController {
   private owned(op: Operation) {
     const state = this.store.getState();
     return this.operation === op && !op.cancelled && state.auth.generation === op.auth &&
-      state.workspace.deckIntent === op.deck && !!state.auth.accessToken &&
+      state.workspace.deckIntent === op.deck && currentWorkspaceId() === op.scope && !!state.auth.accessToken &&
       (!!state.auth.browserSessionId || (state.auth.expiresAt ?? 0) > Date.now()) &&
       (!op.sessionId || (state.live.session?.sessionId === op.sessionId && Date.parse(state.live.session.expiresAt) > Date.now()));
   }
   private valid(op: Operation) {
+    if (this.operation === op && !op.cancelled &&
+        ((op.deadline && op.deadline <= Date.now()) || currentWorkspaceId() !== op.scope)) {
+      this.hold("The session ended. Resume following when ready.", true);
+      return false;
+    }
     if (this.owned(op)) return true;
     this.dispose(op, false);
     const auth = this.store.getState().auth;
@@ -97,9 +113,12 @@ export class CaptureController {
     }
     return false;
   }
-  private dispose(op: Operation, abortConnection = true) {
+  private dispose(op: Operation, abortConnection = true, completed = false) {
     if (op.cancelled) return;
     op.cancelled = true;
+    clearTimeout(op.retryTimer);
+    clearTimeout(op.expiry);
+    clearTimeout(op.stable);
     if (this.operation === op) this.operation = undefined;
     op.unbindLive?.(); op.unbindSession?.();
     if (op.phone) this.phone.hold();
@@ -115,6 +134,7 @@ export class CaptureController {
     try { op.source?.disconnect(); op.gain?.disconnect(); } catch { /* Closing graph. */ }
     op.context.onstatechange = null;
     void op.context.close().catch(() => {});
+    op.metrics?.finish(completed);
   }
   private externalStop(op: Operation, awaitingClose = false) {
     const state = this.store.getState();
@@ -163,7 +183,7 @@ export class CaptureController {
     const warming = context.resume().then(() => true, () => false);
     const next = { ...snapshot, held: false, version: snapshot.version + 1 };
     this.store.dispatch(snapshotChanged({ snapshot: next, source: "control", at: Date.now() }));
-    const op: Operation = { phone: state.workspace.phone === "ready", context, auth: state.auth.generation, deck: state.workspace.deckIntent, version: next.version, cancelled: false, listening: false, revision: "" };
+    const op: Operation = { scope: currentWorkspaceId(), attempts: 0, phone: state.workspace.phone === "ready", context, auth: state.auth.generation, deck: state.workspace.deckIntent, version: next.version, cancelled: false, listening: false, revision: "" };
     this.operation = op;
     op.unbindSession = this.store.resources.registerCleanup("session", () => this.externalStop(op));
     op.unbindLive = this.store.resources.registerCleanup("live", () => this.externalStop(op));
@@ -217,6 +237,11 @@ export class CaptureController {
       const session = await connection.unwrap();
       if (!this.valid(op)) return;
       op.sessionId = session.sessionId;
+      // A replacement ticket must never extend the original microphone grant.
+      op.deadline = Date.parse(session.expiresAt);
+      op.expiry = setTimeout(() => {
+        if (this.operation === op) this.hold("Session expired. Resume to continue.", true);
+      }, Math.max(0, op.deadline - Date.now()));
       if (stream) {
         await context.audioWorklet.addModule("/audio/present-capture-worklet.mjs");
         if (!this.valid(op)) return;
@@ -236,6 +261,7 @@ export class CaptureController {
         track.enabled = true;
       }
       op.listening = true;
+      op.metrics = new FollowingMetrics(this.store.getState());
       this.store.dispatch(micChanged({ status: "listening" })); this.sync();
     } catch (error: unknown) {
       if (!this.valid(op)) return;
@@ -246,6 +272,70 @@ export class CaptureController {
         error: issue ? microphoneIssues[issue].message : "Following could not start. Check microphone access and the live connection, then try again.",
       }));
     }
+  }
+
+  private retry(op: Operation) {
+    if (op.retryTimer !== undefined) return;
+    const { live } = this.store.getState();
+    const delay = retryDelays[op.attempts];
+    if (delay === undefined || !live.transcriptId || (!op.listening && !op.recovering)) {
+      this.hold("Could not reconnect. Resume following when the connection is stable.", true);
+      return;
+    }
+    clearTimeout(op.stable);
+    op.metrics?.interrupted();
+    op.recovering = true;
+    op.listening = false;
+    op.sessionId = undefined;
+    for (const track of op.stream?.getTracks() ?? []) track.enabled = false;
+    op.revision = "disconnected";
+    op.node?.port.postMessage({ type: "revision", revision: op.revision, enabled: false });
+    op.retryTimer = setTimeout(() => { void this.reconnect(op); }, delay);
+    this.store.dispatch(micChanged({ status: "reconnecting" }));
+  }
+
+  private canReconnect(op: Operation) {
+    if (!this.valid(op)) return false;
+    const { workspace, live } = this.store.getState();
+    const tracks = op.stream?.getTracks() ?? [];
+    if (!workspace.snapshot || workspace.snapshot.held || !live.transcriptId ||
+        workspace.deck?.id !== live.presentationId || op.context.state !== "running" ||
+        (typeof document !== "undefined" && document.hidden) ||
+        (op.phone && workspace.phone !== "streaming") ||
+        tracks.some((track) => track.muted || track.readyState === "ended")) {
+      this.hold("Following paused. Check your microphone and resume when ready.", true);
+      return false;
+    }
+    return true;
+  }
+
+  private async reconnect(op: Operation) {
+    if (!this.canReconnect(op)) return;
+    const { workspace, live } = this.store.getState();
+    op.attempts++;
+    op.metrics?.retry();
+    op.unbindLive?.();
+    const connection = this.store.dispatch(connectLiveSession({
+      presentationId: workspace.deck!.id,
+      snapshot: workspace.snapshot!,
+      transcriptId: live.transcriptId!,
+      retry: true,
+    }));
+    op.retryTimer = undefined;
+    op.abort = connection.abort;
+    if (!this.valid(op)) { connection.abort(); return; }
+    op.unbindLive = this.store.resources.registerCleanup("live", () => this.externalStop(op));
+    const result = await connection;
+    if (!this.valid(op) || !connectLiveSession.fulfilled.match(result) ||
+        op.retryTimer !== undefined || !this.canReconnect(op)) return;
+    op.sessionId = result.payload.sessionId;
+    op.recovering = false;
+    op.metrics?.resumed();
+    for (const track of op.stream?.getTracks() ?? []) track.enabled = true;
+    op.listening = true;
+    op.stable = setTimeout(() => { op.attempts = 0; }, 30_000);
+    this.store.dispatch(micChanged({ status: "listening" }));
+    this.sync();
   }
 
   // The phone worklet already emits live PCM. Use the same session, slide
@@ -265,18 +355,31 @@ export class CaptureController {
     if (!this.valid(op) || !op.listening || typeof data !== "object" || data === null) return;
     const value = data as { type?: string; revision?: string; buffer?: ArrayBuffer; time?: number; rms?: number };
     const state = this.store.getState(); const s = state.workspace.snapshot; const live = state.live;
-    if (value.revision !== op.revision || !s || s.held || live.status !== "ready" ||
-        !live.acceptsAudio || live.version !== s.version || live.presentationId !== state.workspace.deck?.id) return;
+    if (value.revision !== op.revision || !s || s.held || (live.status !== "ready" && live.status !== "updating") ||
+        !live.acceptsAudio || live.held || live.presentationId !== state.workspace.deck?.id) return;
     if (value.type === "level" && typeof value.rms === "number" && Number.isFinite(value.rms)) {
       this.store.dispatch(micLevel(Math.min(1, Math.max(0, value.rms * 3))));
     }
-    if (value.type === "pcm" && value.buffer instanceof ArrayBuffer &&
-        typeof value.time === "number" && op.context.currentTime - value.time <= 0.2) {
-      try { sendLivePcm(this.store, value.buffer); }
-      catch {
-        if (this.valid(op)) this.hold("The connection could not keep up. Resume when it is stable.", true);
+    if (value.type === "pcm" && value.buffer instanceof ArrayBuffer && typeof value.time === "number") {
+      const updating = live.status === "updating";
+      try {
+        if (op.context.currentTime - value.time > 0.2 || !sendLivePcm(this.store, value.buffer)) {
+          op.metrics?.drop(value.buffer.byteLength, updating);
+        }
+      } catch {
+        op.metrics?.drop(value.buffer.byteLength, updating);
+        if (this.valid(op) && !op.recovering) this.hold("The connection could not keep up. Resume when it is stable.", true);
       }
     }
+  }
+
+  slideLoaded(version: number, position: number) {
+    const metrics = this.operation?.metrics;
+    if (!metrics) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (this.operation?.metrics === metrics && !document.hidden &&
+          this.store.getState().workspace.snapshot?.version === version) metrics.shown(version, position);
+    }));
   }
 
   sync() {
@@ -289,11 +392,17 @@ export class CaptureController {
       return;
     }
     if (!this.valid(op)) return;
+    op.metrics?.navigation(state);
+    if (live.status === "closing") {
+      for (const track of op.stream?.getTracks() ?? []) track.enabled = false;
+    }
+    if (live.status === "interrupted") { this.retry(op); return; }
+    if (op.recovering) return;
     if (!op.listening && s?.version !== op.version) { this.hold("Following paused after navigation. Start again when ready.", true); return; }
     if ((!op.node && !(op.phone && op.listening)) || !s) return;
-    const enabled = live.status === "ready" && live.acceptsAudio && !s.held &&
-      live.version === s.version && live.presentationId === state.workspace.deck?.id;
-    const revision = `${live.session?.sessionId ?? "none"}:${live.generation}:${s.version}:${enabled}`;
+    const enabled = op.listening && (live.status === "ready" || live.status === "updating") &&
+      live.acceptsAudio && !live.held && !s.held && live.presentationId === state.workspace.deck?.id;
+    const revision = `${live.session?.sessionId ?? "none"}:${live.epoch}:${enabled}`;
     if (revision !== op.revision) {
       op.revision = revision;
       op.node?.port.postMessage({ type: "revision", revision, enabled });
@@ -312,7 +421,7 @@ export class CaptureController {
     this.store.dispatch(micChanged({ status: "held", error: message, issue }));
   }
   stop(graceful = true) {
-    if (this.operation) this.dispose(this.operation);
+    if (this.operation) this.dispose(this.operation, true, graceful);
     this.phone.stop();
     void this.store.dispatch(finishLiveSession({ graceful }));
     this.markHeld();

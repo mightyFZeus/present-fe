@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { LiveEvent, LiveSessionMetadata, NavigationProposal } from "./liveTypes";
 
 export interface LiveState {
-  status: "idle" | "connecting" | "ready" | "updating" | "stopping" | "ended" | "error";
+  status: "closing" | "interrupted" | "idle" | "connecting" | "ready" | "updating" | "stopping" | "ended" | "error";
   session: LiveSessionMetadata | null;
   transcriptId: string | null;
   presentationId: string | null;
@@ -16,12 +16,13 @@ export interface LiveState {
   interim: string;
   segments: { text: string; sequence: number; at: number }[];
   proposal: NavigationProposal | null;
+  saveWarning: boolean;
   error: string | null;
 }
 const initialState: LiveState = {
   status: "idle", session: null, transcriptId: null, presentationId: null, epoch: null, generation: 0, version: 0,
   held: true, acceptsAudio: false, transcriptSeq: 0, publishedSeq: 0,
-  interim: "", segments: [], proposal: null, error: null,
+  saveWarning: false, interim: "", segments: [], proposal: null, error: null,
 };
 const slice = createSlice({
   name: "live",
@@ -29,25 +30,41 @@ const slice = createSlice({
   reducers: {
     livePreparing: (state, action: PayloadAction<string>) => ({
       ...initialState,
+      saveWarning: state.presentationId === action.payload && !!state.transcriptId && state.saveWarning,
       transcriptId: state.presentationId === action.payload ? state.transcriptId : null,
       presentationId: action.payload,
       status: "connecting" as const,
     }),
     liveConnecting(state, action: PayloadAction<{ session: LiveSessionMetadata; presentationId: string }>) {
       const transcriptId = action.payload.session.transcriptId ?? state.transcriptId;
-      Object.assign(state, initialState, { status: "connecting", session: action.payload.session, transcriptId, presentationId: action.payload.presentationId });
+      Object.assign(state, initialState, { saveWarning: state.saveWarning && transcriptId === state.transcriptId, status: "connecting", session: action.payload.session, transcriptId, presentationId: action.payload.presentationId });
     },
-    liveUpdating(state) { state.status = "updating"; state.acceptsAudio = false; state.proposal = null; },
+    liveUpdating(state, action: PayloadAction<boolean>) {
+      state.status = "updating";
+      state.acceptsAudio = state.acceptsAudio && !action.payload;
+      state.proposal = null;
+    },
+    liveInterrupted(state) {
+      state.status = "interrupted";
+      state.acceptsAudio = false;
+      state.proposal = null;
+      state.interim = "";
+    },
     liveStopping(state) { state.status = "stopping"; state.acceptsAudio = false; state.proposal = null; },
     liveEventReceived(state, action: PayloadAction<{ event: LiveEvent; at: number }>) {
       const { event, at } = action.payload;
+      if (event.type === "error" && event.code === "transcript_save_failed") {
+        state.saveWarning = true;
+        return;
+      }
       const stopping = state.status === "stopping";
       const wasHeld = state.held;
       state.epoch = event.epoch;
       state.generation = event.generation;
       state.version = event.version;
       state.held = event.held;
-      state.acceptsAudio = !stopping && event.acceptsAudio;
+      state.acceptsAudio = !stopping && (event.acceptsAudio ||
+        (event.type === "stateAck" && !event.held && !wasHeld && state.acceptsAudio));
       if (event.type === "ready" && !stopping) state.status = "ready";
       if (event.type === "stateAck") {
         if (!stopping) state.status = "updating";
@@ -77,7 +94,10 @@ const slice = createSlice({
         state.error = event.message ?? "Live session error.";
       }
       if (event.type === "ended") {
-        if (!stopping) state.status = "ended";
+        // Disable audio immediately. A resumable connection waits briefly for
+        // the transport close code to distinguish overload from a final stop.
+        if (!stopping) state.status = state.transcriptId ? "closing" : "ended";
+        state.proposal = null;
         state.acceptsAudio = false;
         state.error = null;
       }
@@ -95,5 +115,5 @@ const slice = createSlice({
     liveReset: () => initialState,
   },
 });
-export const { livePreparing, liveConnecting, liveUpdating, liveStopping, liveEventReceived, liveFailed, liveStopped, liveReset, transcriptFinished } = slice.actions;
+export const { liveInterrupted, livePreparing, liveConnecting, liveUpdating, liveStopping, liveEventReceived, liveFailed, liveStopped, liveReset, transcriptFinished } = slice.actions;
 export const liveReducer = slice.reducer;

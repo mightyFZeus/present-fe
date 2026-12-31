@@ -13,9 +13,10 @@ export function FollowingControls({ slides, ready, controller }: { slides: Prese
   const authenticated = useAppSelector((state) => !!state.auth.accessToken);
   const index = slides.findIndex((slide) => slide.id === w.snapshot?.displayedSlideId);
   const busy = w.mic.status === "permission" || w.mic.status === "connecting";
-  const following = w.mic.status === "listening";
+  const reconnecting = w.mic.status === "reconnecting";
+  const following = reconnecting || w.mic.status === "listening";
   const error = w.mic.error || (live.status === "error" ? live.error : null);
-  const label = w.mic.status === "permission" ? "Waiting for microphone" : w.mic.status === "connecting" ? "Connecting live session" : following ? live.status === "ready" && live.acceptsAudio ? "Following your voice" : "Changing slide" : w.mic.status === "held" ? "Following is on hold" : w.mic.status === "error" ? "Following paused" : "Microphone is off";
+  const label = reconnecting ? "Reconnecting… You can still change slides." : w.mic.status === "permission" ? "Waiting for microphone" : w.mic.status === "connecting" ? "Connecting live session" : following ? live.status === "ready" && live.acceptsAudio ? "Following your voice" : "Changing slide" : w.mic.status === "held" ? "Following is on hold" : w.mic.status === "error" ? "Following paused" : "Microphone is off";
   return <section className="following-panel" aria-label="Presentation controls">
     <div className="control-row">
       <div className="manual-controls"><span className="control-label">Navigate</span><button className="icon-button" aria-label="Previous slide" disabled={index <= 0} onClick={() => controller.navigate(slides[index - 1].id)}><ChevronLeft size={18} aria-hidden="true" /></button><button className="icon-button" aria-label="Next slide" disabled={index < 0 || index >= slides.length - 1} onClick={() => controller.navigate(slides[index + 1].id)}><ChevronRight size={18} aria-hidden="true" /></button>{w.snapshot?.returnPointId && <button className="button quiet return-button" onClick={() => controller.navigate(w.snapshot!.returnPointId!)}><CornerUpLeft size={18} aria-hidden="true" /> Return to main</button>}</div>
@@ -28,6 +29,7 @@ export function FollowingControls({ slides, ready, controller }: { slides: Prese
     <div className="listening-status"><span className={`status-dot ${following && live.acceptsAudio ? "active" : ""}`} aria-hidden="true" /><span role="status">{label}</span><meter min="0" max="1" value={w.mic.level} aria-label="Microphone input level" /><span className="privacy-label">Audio streams only while following</span></div>
     <PhoneMicControls phone={controller.capture.phone} disabled={!authenticated || !ready || !w.snapshot || busy || following || live.status === "stopping"} />
     {error && <p className="error-text" role="alert">{error}</p>}
+    {live.saveWarning && <p className="supporting" role="status">Some words may be missing from the saved transcript.</p>}
     {following && live.error && <p className="supporting" role="status">{live.error} Following remains active while the connection is ready.</p>}
   </section>;
 }
