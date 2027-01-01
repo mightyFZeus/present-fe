@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { paidSubscription, subscriptionCheckout } from "@/features/analytics/analytics";
 import { PasswordSignIn } from "@/features/auth/PasswordSignIn";
 import { workspaceBillingHref, workspaceHref, workspaceId } from "@/features/workspace/workspaceScope";
 import { GoogleSignIn } from "@/features/auth/GoogleSignIn";
@@ -54,8 +55,11 @@ function PaymentStatus({ reference, finished }: { reference: string; finished: b
   const plan = currentPlanName(subscription.isError ? undefined : subscription.currentData);
 
   useEffect(() => {
-    if (status === "paid" && !payment.isError) router.replace(workspaceHref(scope));
-  }, [router, status, scope, payment.isError]);
+    if (status === "paid" && !payment.isError) {
+      void paidSubscription(reference);
+      router.replace(workspaceHref(scope));
+    }
+  }, [router, status, scope, payment.isError, reference]);
 
   return <>
     {payment.isError ? <div>
@@ -171,6 +175,8 @@ export function BillingPage({ returning = false, currency = "NGN" }: { returning
       void subscription.refetch();
       return;
     }
+    await subscriptionCheckout(payment.data.reference);
+    if (store.getState().auth.generation !== generation) return;
     checkout.reset();
     window.location.assign(payment.data.authorizationUrl);
   }

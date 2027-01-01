@@ -1,3 +1,4 @@
+import { milestone } from "@/features/analytics/analytics";
 import { api } from "@/store/services/api";
 import type { AppStore } from "@/store/store";
 import { renewSession } from "./authThunks";
@@ -39,4 +40,5 @@ export async function confirmNames(store: AppStore, names: Names) {
   if (!await store.dispatch(renewSession()) || store.getState().auth.onboardingRequired) {
     return "Your name was saved. Reload the page to continue.";
   }
+  milestone("onboarding_complete");
 }

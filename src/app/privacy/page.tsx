@@ -1,3 +1,4 @@
+import { AnalyticsSettings } from "@/features/analytics/AnalyticsConsent";
 import { Contact } from "@/features/landing/Contact";
 import { GuidePage, Policy, PolicyTable } from "@/features/landing/GuidePage";
 import { publicPageMetadata } from "@/lib/siteMetadata";
@@ -41,6 +42,7 @@ export default function PrivacyPage() {
             ["Preparing, displaying and following presentations", "Content, speech, transcripts", "Contract"],
             ["Taking payments and tracking credits", "Payment data", "Contract and legal obligation"],
             ["Security, abuse prevention and troubleshooting", "Technical data", "Legitimate interests"],
+            ["Measuring visits and feature use", "Page views and actions you choose to share", "Consent"],
             ["Answering support requests", "Support data", "Contract and legitimate interests"],
             ["Meeting legal duties", "Data the law requires", "Legal obligation"],
           ]}
@@ -66,8 +68,12 @@ export default function PrivacyPage() {
         <p>When you delete a presentation, it disappears from your workspace along with its transcript history. We schedule the stored files for deletion. This does not remove copies people have already downloaded or received by email.</p>
         <p>To close your account, email <Contact purpose="privacy" />.</p>
       </>],
-      ["cookies", "Essential cookies", <>
+      ["cookies", "Cookies and analytics", <>
         <p>We use essential cookies to keep you signed in and renew your session. Blocking them can stop your workspace from working.</p>
+        <p>If you allow analytics, Google Analytics uses cookies to measure visits and returning visitors. Cloudflare Web Analytics measures public page visits and performance without cookies. These tools help us understand which sites send visitors here and which pages they use.</p>
+        <p>We also count actions such as playing the demo, completing your profile, uploading a file, starting live following and subscribing. We don’t send these tools your name, email, file names, slide content, audio, transcripts or payment details.</p>
+        <p>We remember your choice in this browser. You can change it here at any time. Declining analytics won’t affect your presentations.</p>
+        <AnalyticsSettings />
       </>],
       ["children", "Children", <>
         <p>Klydie accounts are for people aged 18 or over. A younger person may use Klydie only with the consent and supervision of a parent or guardian. If you believe a child has given us personal data without that consent, contact us and we will delete it.</p>

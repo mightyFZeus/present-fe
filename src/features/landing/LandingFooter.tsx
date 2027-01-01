@@ -17,9 +17,9 @@ export function LandingFooter({ compact = false, workspace }: { compact?: boolea
     {!compact && <div className="landing-shell landing-closing">
       <h2>Your next presentation<br />is <em>hands-free.</em></h2>
       <p>Get {welcomeCredits} free credits to rehearse with your own slides.</p>
-      <Link href="/login" className="landing-primary-link">
+      <a href="/login" className="landing-primary-link">
         Start presenting free <ArrowUpRight size={19} aria-hidden="true" />
-      </Link>
+      </a>
     </div>}
     <div className="landing-shell">
       <div className="footer-directory">
@@ -37,7 +37,7 @@ export function LandingFooter({ compact = false, workspace }: { compact?: boolea
               <li><Link href="/#how-it-works">How it works</Link></li>
               <li><Link href="/#features">Features</Link></li>
               <li><Link href="/pricing">Pricing</Link></li>
-              <li><Link href={workspace ?? "/login"}>Workspace</Link></li>
+              <li><a href={workspace ?? "/login"}>Workspace</a></li>
             </ul>
           </section>
           <section>
@@ -72,6 +72,7 @@ export function LandingFooter({ compact = false, workspace }: { compact?: boolea
         <nav aria-label="Legal">
           <Link href="/privacy">Privacy policy</Link>
           <Link href="/terms">Terms of use</Link>
+          <a href="/privacy#cookies">Privacy settings</a>
         </nav>
       </div>
     </div>

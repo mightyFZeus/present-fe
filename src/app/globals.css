@@ -149,3 +149,47 @@ button, a, input, [tabindex] { -webkit-tap-highlight-color: transparent; }
   }
   dialog[open] { animation: studio-pop 240ms var(--studio-ease); }
 }
+
+.analytics-notice {
+  position: fixed;
+  z-index: 20;
+  inset: auto auto max(16px, env(safe-area-inset-bottom)) 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: min(760px, calc(100% - 32px));
+  max-height: 80dvh;
+  overflow-y: auto;
+  padding: 16px 20px;
+  background: var(--studio-cream);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 8px 36px rgb(0 0 0 / 18%);
+  color: var(--studio-ink);
+  font-size: .95rem;
+  line-height: 1.5;
+}
+.analytics-notice a { text-decoration: underline; text-underline-offset: 3px; }
+.analytics-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.analytics-actions button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  color: var(--accent);
+  font-size: .94rem;
+  font-weight: 600;
+}
+.analytics-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.analytics-actions button:disabled { cursor: default; opacity: .65; }
+.analytics-actions button:enabled:hover { color: var(--studio-cream); background: var(--accent); }
+.analytics-settings { margin-block: 16px; }
+.analytics-settings .analytics-actions { width: fit-content; margin-top: 12px; }
+@media (min-width: 701px) {
+  .analytics-notice .analytics-actions { flex: none; }
+}
+@media (max-width: 700px) {
+  .analytics-notice { flex-direction: column; align-items: stretch; padding: 14px; gap: 10px; }
+}

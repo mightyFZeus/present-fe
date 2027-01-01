@@ -1,3 +1,4 @@
+import { Analytics } from "@/features/analytics/AnalyticsConsent";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="min-h-full">
         <StoreProvider>{children}</StoreProvider>
+        <Analytics />
       </body>
     </html>
   );

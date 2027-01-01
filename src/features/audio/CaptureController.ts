@@ -1,3 +1,4 @@
+import { milestone } from "@/features/analytics/analytics";
 import { FollowingMetrics } from "@/features/live/FollowingMetrics";
 import { accessIssue, microphoneIssues, type MicrophoneIssue } from "./microphoneIssues";
 import { presentationPhoneOptionsChanged } from "@/features/workspace/presentationSlice";
@@ -224,12 +225,13 @@ export class CaptureController {
       // then rebind this operation's live cleanup immediately after that transition.
       op.unbindLive?.(); op.unbindLive = undefined;
       this.store.dispatch(micChanged({ status: "connecting" }));
+      const transcriptId = state.live.presentationId === deck.id &&
+        (state.workspace.mic.status === "held" || state.workspace.mic.status === "error") ?
+        state.live.transcriptId ?? undefined : undefined;
       const connection = this.store.dispatch(connectLiveSession({
         presentationId: deck.id,
         snapshot: next,
-        transcriptId: state.live.presentationId === deck.id &&
-          (state.workspace.mic.status === "held" || state.workspace.mic.status === "error") ?
-          state.live.transcriptId ?? undefined : undefined,
+        transcriptId,
       }));
       op.abort = connection.abort;
       if (!this.valid(op)) { connection.abort(); return; }
@@ -262,6 +264,7 @@ export class CaptureController {
       }
       op.listening = true;
       op.metrics = new FollowingMetrics(this.store.getState());
+      if (!transcriptId) milestone("following_started");
       this.store.dispatch(micChanged({ status: "listening" })); this.sync();
     } catch (error: unknown) {
       if (!this.valid(op)) return;

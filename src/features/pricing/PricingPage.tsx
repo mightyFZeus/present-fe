@@ -69,10 +69,10 @@ function PlanLink({ plan, compact = false }: { plan: Plan; compact?: boolean }) 
     return <Contact purpose="sales" className={className} data-variant={variant}>Contact sales</Contact>;
   }
   const free = plan.name === "Free";
-  return <Link className={className} data-variant={variant}
+  return <a className={className} data-variant={variant}
     href={free ? "/login" : `/billing?plan=${plan.name.toLowerCase()}`}>
     {free ? "Start free" : `Choose ${plan.name}`}
-  </Link>;
+  </a>;
 }
 
 function PlanCard({ plan, currency }: { plan: Plan; currency: Currency }) {

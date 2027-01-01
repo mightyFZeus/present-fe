@@ -79,13 +79,50 @@ Configure these public values in the environment that runs the build:
 ```dotenv
 NEXT_PUBLIC_API_BASE_URL=https://api.example.com
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=
+NEXT_PUBLIC_GA_MEASUREMENT_ID=
+NEXT_PUBLIC_CF_BEACON_TOKEN=
 ```
 
 The API value must be a canonical HTTP(S) origin, with no path, credentials, query
 or fragment. Browser values with the `NEXT_PUBLIC_` prefix are embedded at build
 time. Changing Worker runtime variables after a build does not change its client
-bundle; rebuild after changing either public setting. Do not expose backend
+bundle; rebuild after changing any public setting. Do not expose backend
 provider keys through public variables or a broad `process.env` replacement.
+
+## Optional website analytics
+
+Set the two analytics values in the frontend build, using the GA4 web stream
+measurement ID (`G-…`) and the public token from the Cloudflare Web Analytics
+snippet. Never use an API key. An empty or invalid value disables that provider.
+The client only enables these integrations at `https://klydie.com`.
+
+1. For klydie.com in Cloudflare Web Analytics, choose **Enable with JS Snippet
+   installation**. Automatic injection bypasses the choice in the frontend. Do
+   not also install the beacon through another tag manager.
+2. For the Klydie web stream in GA4, turn off enhanced measurement, including
+   history changes. The app sends one explicit page view per public route.
+3. Rebuild and verify the public home and pricing pages in a fresh browser.
+   Before consent and after declining, neither integration can load. After
+   allowing, confirm one view per route in GA4 Realtime and check Cloudflare
+   Web Analytics. Use the footer’s Privacy settings link to withdraw consent.
+   Test the login, workspace, microphone and billing pages for private URL leaks.
+
+The Google tag runs in a fixed, empty same-origin document. Only public paths
+are sent as page views. Only recognized source and medium labels are accepted from campaign links,
+such as `https://klydie.com/?utm_source=instagram&utm_medium=social`.
+The URL query string and fragment are excluded from the page address.
+Keep full document navigation from the website into the app so Cloudflare's
+page observers unload. Cloudflare skips entries with query strings, fragments
+and potentially sensitive referrers. Counts can differ across the two tools.
+The analytics preference is independent of the existing ad script.
+
+GA4 receives `demo_play`, `login`, `onboarding_complete`, `upload_accepted`,
+`following_started`, `begin_checkout` and `subscription_confirmed`.
+Onboarding can include an existing account. An accepted upload can still fail
+preparation. The last event requires a paid status that matches a subscription
+checkout in the same tab within an hour. Only a temporary digest is stored
+locally for that match. Top-ups and upgrade quotes are excluded. Use the
+billing dashboard for revenue and confirmed payment totals.
 
 ## Domains, Google and the existing backend
 

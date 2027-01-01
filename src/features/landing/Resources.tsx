@@ -16,9 +16,9 @@ function GuideLink({ guide }: { guide: Guide }) {
 }
 
 function StartLink() {
-  return <Link className="landing-primary-link" href="/login">
+  return <a className="landing-primary-link" href="/login">
     Try it with your slides <ArrowUpRight size={18} aria-hidden="true" />
-  </Link>;
+  </a>;
 }
 
 function Steps({ steps }: { steps: Guide["steps"] | Audience["steps"] }) {

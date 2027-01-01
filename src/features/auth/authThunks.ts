@@ -1,3 +1,4 @@
+import { milestone } from "@/features/analytics/analytics";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { AppDispatch, AppStore } from "@/store/store";
 import type { ApiThunkConfig } from "@/lib/api/thunkTypes";
@@ -113,6 +114,7 @@ const signInRequest = createAsyncThunk<
   const session = readSession(unwrapData(result.data));
   if (!session) { fail("The backend returned an invalid session."); return context.rejectWithValue(invalidResponse()); }
   context.dispatch(sessionEstablished({ generation, attempt, ...session }));
+  milestone("login");
   return { user: session.user, expiresAt: session.expiresAt };
 });
 
@@ -213,5 +215,6 @@ export async function signInWithPassword(
     return { error: message };
   }
   store.dispatch(sessionEstablished({ generation, attempt, ...session }));
+  if (!registration) milestone("login");
   return { workspaceId: owner };
 }

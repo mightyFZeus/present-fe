@@ -52,12 +52,15 @@ test("legal pages use the new effective date and link to every numbered section"
 test("privacy covers data use, deletion, essential cookies and contact options", () => {
   const html = render(load("../src/app/privacy/page.tsx").default);
   assert.equal(html.match(/<table>/g)?.length, 1);
-  assert.equal(html.match(/<th scope="row">/g)?.length, 6);
+  assert.equal(html.match(/<th scope="row">/g)?.length, 7);
   assert.match(html, /scope="col">Lawful basis/);
   assert.match(html, /We do not use your content, audio or transcripts to train AI models/);
   assert.match(html, /delete a presentation, it disappears from your workspace along with its transcript history/);
   assert.doesNotMatch(html, /up to \d+ (days|months|years)/);
   assert.match(html, /essential cookies to keep you signed in/);
+  assert.match(html, /Google Analytics uses cookies/);
+  assert.match(html, /Cloudflare Web Analytics/);
+  assert.ok(html.includes('href="/privacy#cookies"'));
   assert.ok(html.includes('href="https://ndpc.gov.ng/"'));
   assert.match(html, /privacy%20request/);
 });

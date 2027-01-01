@@ -1,3 +1,4 @@
+import { milestone } from "@/features/analytics/analytics";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { currentWorkspaceId } from "@/features/workspace/workspaceScope";
 import { isPresentationId } from "@/features/workspace/libraryHelpers";
@@ -27,6 +28,7 @@ const uploadRequest = createAsyncThunk<
   if (result.error) return context.rejectWithValue(result.error);
   const presentation = unwrapData<Presentation>(result.data);
   if (!presentation) return context.rejectWithValue(invalidResponse());
+  if (result.meta.status === 202 && isPresentationId(presentation.id)) milestone("upload_accepted");
   const timing = result.meta.uploadTiming;
   if (result.meta.status === 202 && timing && isPresentationId(presentation.id) &&
       context.extra.isCurrent(result.meta.generation) && !context.signal.aborted) {

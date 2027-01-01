@@ -198,7 +198,12 @@ test("both hero play buttons start the same player and hand it keyboard focus", 
     if (previous === undefined) delete globalThis.window;
     else globalThis.window = previous;
   });
+  const record = t.mock.method(load("../src/features/analytics/analytics.ts"), "milestone", () => {});
   for (const control of controls) control.props.onClick();
+  assert.equal(record.mock.callCount(), 0);
+  video.props.onPlaying();
+  video.props.onPlaying();
+  assert.deepEqual(record.mock.calls.map(call => call.arguments), [["demo_play"]]);
   assert.equal(player.play.mock.callCount(), 2);
   assert.equal(player.focus.mock.callCount(), 2);
   assert.equal(player.scrollIntoView.mock.calls[0].arguments[0].behavior, "instant");

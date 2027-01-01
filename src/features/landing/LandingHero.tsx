@@ -1,13 +1,14 @@
 "use client";
 
+import { milestone } from "@/features/analytics/analytics";
 import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, AudioLines, Play } from "lucide-react";
 import { bindHeroFocus } from "./heroFocus";
 
 export function LandingHero() {
   const [status, setStatus] = useState<"ready" | "active" | "failed">("ready");
+  const played = useRef(false);
   const player = useRef<HTMLVideoElement>(null);
   const hero = useRef<HTMLElement>(null);
   const slot = useRef<HTMLDivElement>(null);
@@ -53,9 +54,9 @@ export function LandingHero() {
             Keep your eyes on the audience. Klydie brings up the slide that matches what you say, even when you go off script.
           </p>
           <div className="landing-hero-actions">
-            <Link href="/login" className="landing-primary-link">
+            <a href="/login" className="landing-primary-link">
               Start presenting free <ArrowUpRight size={18} aria-hidden="true" />
-            </Link>
+            </a>
             <button type="button" className="landing-secondary-link" onClick={showDemo} aria-controls="slide-demo">
               Watch the demo <Play size={16} fill="currentColor" aria-hidden="true" />
             </button>
@@ -91,7 +92,11 @@ export function LandingHero() {
               poster="/landing/noonpot-poster.webp"
               src="/landing/noonpot-demo.mp4"
               onError={() => setStatus("failed")}
-              onPlaying={() => setStatus("active")}
+              onPlaying={() => {
+                setStatus("active");
+                if (!played.current) milestone("demo_play");
+                played.current = true;
+              }}
             >
               <track kind="captions" srcLang="en" label="English" src="/landing/noonpot-en.vtt" />
             </video>
