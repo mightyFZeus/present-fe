@@ -98,7 +98,10 @@ The client only enables these integrations at `https://klydie.com`.
 
 1. For klydie.com in Cloudflare Web Analytics, choose **Enable with JS Snippet
    installation**. Automatic injection bypasses the choice in the frontend. Do
-   not also install the beacon through another tag manager.
+   not also install the beacon through another tag manager. On klydie.com,
+   keep the automatic injection rule paused and the configuration rule that
+   disables automatic RUM on the frontend. Leave `/cdn-cgi/` alone. Check
+   with a browser because responses to command-line clients can differ.
 2. For the Klydie web stream in GA4, turn off enhanced measurement, including
    history changes. The app sends one explicit page view per public route.
 3. Rebuild and verify the public home and pricing pages in a fresh browser.
@@ -107,7 +110,8 @@ The client only enables these integrations at `https://klydie.com`.
    Web Analytics. Use the footer’s Privacy settings link to withdraw consent.
    Test the login, workspace, microphone and billing pages for private URL leaks.
 
-The Google tag runs in a fixed, empty same-origin document. Only public paths
+The Google tag runs in an isolated same-origin document. Check that new
+views in GA4 Realtime Pages exclude `/analytics.html`. Only public paths
 are sent as page views. Only recognized source and medium labels are accepted from campaign links,
 such as `https://klydie.com/?utm_source=instagram&utm_medium=social`.
 The URL query string and fragment are excluded from the page address.

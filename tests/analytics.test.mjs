@@ -1,10 +1,21 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { readFileSync } from "node:fs";
 
 const load = createRequire(import.meta.url);
 const modulePath = load.resolve("../src/features/analytics/analytics.ts");
+const frame = readFileSync(new URL("../public/analytics.html", import.meta.url), "utf8");
+const bootstrap = frame.match(/<script>([\s\S]+?)<\/script>/)[1];
+
+function makeFrame() {
+  const context = { structuredClone };
+  context.window = context;
+  runInNewContext(bootstrap, context);
+  return context;
+}
+
 const origin = "https://klydie.com";
 const ga = "G-ABCDE12345";
 const cf = "a".repeat(32);
@@ -36,6 +47,7 @@ function browser(t, { host = origin, google = ga, beacon = cf, landing = "/", re
       if (type === "iframe") return {
         remove: t.mock.fn(),
         contentWindow: {
+          ...makeFrame(),
           location: new URL("/analytics.html", origin),
           document: { head: { appendChild: item => frameScripts.push(item) },
             createElement: () => ({}), querySelector: () => ({}) },
@@ -58,7 +70,8 @@ function browser(t, { host = origin, google = ga, beacon = cf, landing = "/", re
   });
   const api = load(modulePath);
   const records = () => Array.from(children[0]?.contentWindow.dataLayer ?? [], entry => [...entry]);
-  return { ...api, children, mock, doc, scripts, frameScripts, records };
+  const events = () => records().filter(([kind]) => kind === "event");
+  return { ...api, children, mock, doc, scripts, frameScripts, records, events };
 }
 
 test("both providers stay off until consent, and decline persists", t => {
@@ -100,10 +113,14 @@ test("consented public page views are deduplicated, with one script per service"
   assert.deepEqual(JSON.parse(x.scripts[0]["data-cf-beacon"]), { token: cf });
   const calls = x.records();
   assert.equal(calls[0][2].ad_storage, "denied");
-  assert.equal(calls[2][2].send_page_view, false);
-  assert.deepEqual(calls.slice(3).map(c => c[2].page_location), [origin + "/", origin + "/pricing"]);
-  assert.equal(calls[3][2].page_referrer, "https://www.google.com/");
-  assert.equal(calls[4][2].page_referrer, origin + "/");
+  assert.deepEqual(calls[1], ["set", "send_page_view", false]);
+  assert.equal(calls[2][0], "js");
+  assert.equal(calls[3][2].send_page_view, false);
+  const views = x.events();
+  assert.deepEqual(views.map(c => c[2].page_location), [origin + "/", origin + "/pricing"]);
+  assert.ok(views.every(c => c[1] === "page_view" && c[2].send_to === ga));
+  assert.equal(views[0][2].page_referrer, "https://www.google.com/");
+  assert.equal(views[1][2].page_referrer, origin + "/");
 });
 
 test("private routes and unknown URLs produce no page views or Cloudflare script", t => {
@@ -116,7 +133,7 @@ test("private routes and unknown URLs produce no page views or Cloudflare script
   assert.equal(x.children.length + x.scripts.length, 0);
   x.milestone("upload_accepted");
   x.children[0].onload();
-  assert.deepEqual(x.records().slice(3), [["event", "upload_accepted"]]);
+  assert.deepEqual(x.events(), [["event", "upload_accepted"]]);
   x.mock.location.pathname = "/support";
   x.visit("/support");
   assert.equal(x.scripts.length, 0);
@@ -174,7 +191,7 @@ test("a subscription confirmation requires a matching checkout and counts once",
   await x.paidSubscription("unrelated-receipt");
   await x.paidSubscription("private-receipt");
   await x.paidSubscription("private-receipt");
-  assert.deepEqual(x.records().slice(3), [["event", "begin_checkout"], ["event", "subscription_confirmed"]]);
+  assert.deepEqual(x.events(), [["event", "begin_checkout"], ["event", "subscription_confirmed"]]);
   assert.doesNotMatch(JSON.stringify(x.records()), /receipt|plan=|billing/);
 });
 
@@ -187,9 +204,9 @@ test("existing Cloudflare injection cannot cause a second installation", t => {
 });
 
 test("links into private areas unload public analytics and the tag document is inert", () => {
-  const frame = readFileSync(new URL("../public/analytics.html", import.meta.url), "utf8");
   assert.match(frame, /noindex/);
-  assert.doesNotMatch(frame, /script|src=/);
+  assert.doesNotMatch(frame, /src=|fetch\(|postMessage|addEventListener/);
+  assert.equal(makeFrame().dataLayer.length, 0);
   for (const name of ["landing/LandingHeader", "landing/LandingFooter", "landing/LandingHero",
     "landing/Resources", "pricing/PricingPage"]) {
     const source = readFileSync(new URL("../src/features/" + name + ".tsx", import.meta.url), "utf8");
@@ -240,10 +257,42 @@ test("campaign attribution keeps only approved labels and never forwards raw que
   x.saveChoice("allow");
   x.visit("/");
   x.children[0].onload();
-  const page = x.records()[3][2];
+  const page = x.events()[0][2];
   assert.equal(page.campaign_source, "instagram");
   assert.equal(page.campaign_medium, "social");
   assert.equal(page.page_location, origin + "/");
   assert.doesNotMatch(JSON.stringify(x.records()), /secret|private|utm_/);
   assert.equal(x.scripts.length, 0);
+});
+
+test("the frame suppresses automatic views before the external tag starts", t => {
+  const x = browser(t, { landing: "/support" });
+  x.saveChoice("allow");
+  x.visit("/support");
+  const child = x.children[0];
+  assert.equal(x.frameScripts.length, 0);
+  assert.deepEqual(x.records(), []);
+  const atLoad = [];
+  child.contentWindow.document.head.appendChild = () => atLoad.push(x.records());
+  child.onload();
+  assert.equal(child.onload, null);
+  assert.equal(atLoad.length, 1);
+  const calls = atLoad[0];
+  assert.deepEqual(calls.map(c => c[0]), ["consent", "set", "js", "config", "event"]);
+  assert.deepEqual(calls[1], ["set", "send_page_view", false]);
+  assert.equal(calls[3][1], ga);
+  assert.equal(calls[3][2].send_page_view, false);
+  assert.equal(calls[4][2].page_location, origin + "/support");
+  assert.doesNotMatch(JSON.stringify(calls), /analytics\.html/);
+  assert.equal(Object.prototype.toString.call(child.contentWindow.dataLayer[0]), "[object Arguments]");
+});
+
+test("an old or incomplete analytics frame cannot start a default Google tag", t => {
+  const x = browser(t);
+  x.saveChoice("allow");
+  x.visit("/");
+  delete x.children[0].contentWindow.queueKlydieTag;
+  x.children[0].onload();
+  assert.deepEqual(x.frameScripts, []);
+  assert.equal(x.scripts.length, 1);
 });

@@ -56,16 +56,15 @@ export function saveChoice(value: Choice) {
 
 // Use a separate, fixed document for the Google tag. It has no forms, customer
 // content, query string or navigation history for automatic measurement to read.
-type TagWindow = Window & { dataLayer?: IArguments[] };
+type SendTag = (...args: unknown[]) => void;
+type TagWindow = Window & { queueKlydieTag?: SendTag };
 let frame: HTMLIFrameElement | undefined;
-let layer: IArguments[] | undefined;
+let send: SendTag | undefined;
 let lastPage = "";
 let beacon: HTMLScriptElement | undefined;
 
 function tag(...args: unknown[]) {
-  // The Google tag requires an Arguments object rather than a rest array.
-  // eslint-disable-next-line prefer-rest-params
-  if (args.length) layer?.push(arguments);
+  send?.(...args);
 }
 
 function startGoogle() {
@@ -75,13 +74,20 @@ function startGoogle() {
   child.title = "Klydie analytics";
   child.referrerPolicy = "no-referrer";
   child.src = "/analytics.html";
-  const queue: IArguments[] = [];
+  const queue: unknown[][] = [];
   child.onload = () => {
     if (child !== frame || choice() !== "allow") return;
     const target = child.contentWindow as TagWindow | null;
     if (!target || target.location.pathname !== "/analytics.html" ||
         !target.document.querySelector("meta[name=klydie-analytics]")) return;
-    target.dataLayer = queue;
+    // Construct the commands and options in the tag's own window. Install
+    // the manual page-view settings before the loader can observe this URL.
+    const enqueue = target.queueKlydieTag;
+    if (typeof enqueue !== "function") return;
+    child.onload = null;
+    send = enqueue;
+    for (const args of queue) enqueue(...args);
+    queue.length = 0;
     const script = target.document.createElement("script");
     script.async = true;
     script.referrerPolicy = "no-referrer";
@@ -89,11 +95,12 @@ function startGoogle() {
     target.document.head.appendChild(script);
   };
   frame = child;
-  layer = queue;
+  send = (...args) => { queue.push(args); };
   tag("consent", "default", {
     analytics_storage: "granted", ad_storage: "denied",
     ad_user_data: "denied", ad_personalization: "denied",
   });
+  tag("set", "send_page_view", false);
   tag("js", new Date());
   tag("config", google, {
     send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
@@ -161,6 +168,7 @@ export function visit(path: string) {
     startGoogle();
     tag("event", "page_view", {
       ...campaign,
+      send_to: google,
       page_location: siteOrigin + path, page_referrer: source,
       page_title: path === "/" ? "Klydie" : "Klydie " + path.slice(1).replace(/[-/]/g, " "),
     });
@@ -182,7 +190,7 @@ export function stopAnalytics() {
   try { window.sessionStorage.removeItem(checkoutKey); } catch { /* Storage unavailable. */ }
   frame?.remove();
   frame = undefined;
-  layer = undefined;
+  send = undefined;
   lastPage = "";
   // Only clear our own host-only Google cookies.
   let cookies = "";

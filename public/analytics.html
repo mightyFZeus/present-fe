@@ -6,6 +6,12 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
   <title>Klydie</title>
+  <script>
+    // This document never loads a tracker on its own. The parent checks consent.
+    window.dataLayer = [];
+    function gtag() { window.dataLayer.push(arguments); }
+    function queueKlydieTag(...args) { gtag(...structuredClone(args)); }
+  </script>
 </head>
 <body></body>
 </html>
